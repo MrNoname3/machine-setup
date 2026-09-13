@@ -44,7 +44,9 @@ GroupAdd=keep-groups
 # Needed on SELinux systems so the container may access the mounted GPU
 # device and volume. Harmless on non-SELinux hosts.
 SecurityLabelDisable=true
-IPC=host
+# No dedicated quadlet key for --ipc as of podman 5.8; PodmanArgs is the
+# generic escape hatch for flags quadlet doesn't have its own directive for.
+PodmanArgs=--ipc=host
 
 [Service]
 Restart=on-failure
