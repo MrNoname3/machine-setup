@@ -1,8 +1,10 @@
-# ollama
+# ai-stack
 
-Run **[Ollama](https://ollama.com)** (local LLM server, GPU-accelerated) as a
-rootless **Podman** container, managed by a **systemd** user *quadlet* so it
-survives reboots and starts on its own.
+Self-hosted AI services, each a rootless **Podman** container managed by a
+**systemd** user *quadlet* so it survives reboots and starts on its own. The
+first (and so far only) service here is **[Ollama](https://ollama.com)**
+(local LLM server, GPU-accelerated) — more may join later; this README and
+the layout below currently describe just that one.
 
 ---
 
@@ -39,8 +41,8 @@ survives reboots and starts on its own.
 ## Quick start
 
 ```bash
-git clone <this-repo> ollama
-cd ollama
+git clone <this-repo> ai-stack
+cd ai-stack
 
 # 1. Per-machine tuning (defaults are fine to start; adjust for your VRAM/RAM).
 cp ollama.env.example ollama.env
@@ -163,7 +165,7 @@ needed. Turning the machine off is safe; it just comes back up with it.
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: Renovate's built-in `quadlet` manager reads the pinned image straight from `ollama.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
-| `ollama.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
+| `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
 | `ollama.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
 | `data/` | ❌ gitignored | Pulled models + ollama's runtime state. |
 
