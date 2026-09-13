@@ -94,7 +94,21 @@ with the new values.
 | `OLLAMA_MAX_LOADED_MODELS` | how many models stay resident at once | VRAM pressure, evictions |
 | `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
 | `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
-| `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — raising this can push an otherwise-fitting model into OOM/thrash territory (see `ollama.env.example`'s comment for how this was sized on this host) |
+| `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — but how much depends on the model's attention architecture, not its size (see below) |
+
+### Context cost is architectural, not proportional to model size
+
+Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
+
+| Model | KV cache | Layers on GPU | Verdict |
+|---|---|---|---|
+| `gpt-oss:20b` (MoE, sliding-window attn, 12 KV layers) | 1.5 GB | all | comfortable, fast |
+| `devstral:24b` (dense, 40 KV layers) | 10.2 GB | 23/41 (6 GB of weights spill to CPU) | loads, but slow |
+
+Two models of near-identical file size, a ~7× difference in context cost. Check
+`podman logs ollama` for `offloaded N/M layers` and `kv_cache: size` after a
+load rather than estimating — a partial offload is the signal that the context
+is too big for that model on this card.
 
 Suggested profiles (see `ollama.env.example` for the full comment):
 
