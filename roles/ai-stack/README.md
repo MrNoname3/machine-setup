@@ -13,7 +13,7 @@ the layout below currently describe just that one.
 | Piece | Role |
 |-------|------|
 | `ollama/ollama` container | Serves the Ollama API on `127.0.0.1:11434`; pulls, loads, and unloads models on demand. |
-| `ollama.env.example` → `ollama.env` | Per-machine tuning (max loaded models, parallelism, load timeout). **Not secret** — gitignored because it's VRAM/RAM-dependent, not portable. |
+| `ollama.env.example` → `ollama.env` | Per-machine tuning (max loaded models, parallelism, load timeout, context length). **Not secret** — gitignored because it's VRAM/RAM-dependent, not portable. |
 | `data/` | Pulled models + ollama's runtime state. Several GB per model, machine-specific — gitignored (kept via `.gitkeep`). |
 | `ollama.container` | Quadlet unit template; `scripts/setup.sh` installs it. |
 | systemd user service + lingering | Auto-start on boot, restart on failure, no login needed. |
@@ -94,6 +94,7 @@ with the new values.
 | `OLLAMA_MAX_LOADED_MODELS` | how many models stay resident at once | VRAM pressure, evictions |
 | `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
 | `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
+| `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — raising this can push an otherwise-fitting model into OOM/thrash territory (see `ollama.env.example`'s comment for how this was sized on this host) |
 
 Suggested profiles (see `ollama.env.example` for the full comment):
 
