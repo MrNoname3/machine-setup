@@ -64,8 +64,8 @@ not the `-rocm` variant — on purpose. The plain image ships a Vulkan backend
 (Mesa RADV) alongside ROCm/CUDA and auto-detects whichever applies.
 
 The hard-won reason: on this host's AMD RDNA4 card (`gfx1201`, RX 9070 XT),
-the ROCm/HIP path reliably stalled loading larger MoE models (`gpt-oss:20b`,
-`devstral:24b`) — tensors would finish offloading to the GPU, then it would
+the ROCm/HIP path reliably stalled loading larger models in the ~13-14GB
+class (`gpt-oss:20b` among them) — tensors would finish offloading to the GPU, then it would
 sit for 15+ minutes with the GPU basically idle (~5% busy) before ollama's own
 load timeout gave up. `dmesg` showed the kernel OOM-killer stepping in on one
 attempt; on others it just never finished. The suspected mechanism:
@@ -102,13 +102,15 @@ Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
 
 | Model | KV cache | Layers on GPU | Verdict |
 |---|---|---|---|
-| `gpt-oss:20b` (MoE, sliding-window attn, 12 KV layers) | 1.5 GB | all | comfortable, fast |
-| `devstral:24b` (dense, 40 KV layers) | 10.2 GB | 23/41 (6 GB of weights spill to CPU) | loads, but slow |
+| `gpt-oss:20b` — MoE, sliding-window attn, 12 KV layers | 1.5 GB | all | comfortable, fast |
+| a dense ~24B, 40 KV layers | 10.2 GB | 23/41 (6 GB of weights spill to CPU) | loads, but slow |
 
-Two models of near-identical file size, a ~7× difference in context cost. Check
-`podman logs ollama` for `offloaded N/M layers` and `kv_cache: size` after a
-load rather than estimating — a partial offload is the signal that the context
-is too big for that model on this card.
+Near-identical file sizes (~14 GB), a ~7× difference in context cost. So this
+value is tuned per model family, not per model size: a small-KV MoE handles 64k
+comfortably, while a dense model of the same footprint wants 32768 or less.
+Check `podman logs ollama` for `offloaded N/M layers` and `kv_cache: size`
+after a load rather than estimating — a partial offload is the signal that the
+context is too big for that model on this card.
 
 Suggested profiles (see `ollama.env.example` for the full comment):
 
