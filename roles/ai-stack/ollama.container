@@ -1,0 +1,55 @@
+# Podman Quadlet unit for the Ollama LLM server.
+#
+# NOTE: __OLLAMA_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes the
+# repo's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=Ollama LLM server
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# Pinned to a version (not :latest) so Renovate can propose updates via a PR;
+# apply a bump with `git pull && ./scripts/setup.sh`. This PR flow is the single
+# update path — we deliberately do NOT set `AutoUpdate=registry`, which would
+# fight the pin and the Renovate-controlled flow. See renovate.json.
+#
+# Plain (non "-rocm") image, on purpose: it ships a Vulkan backend (Mesa RADV)
+# alongside ROCm/CUDA, auto-detected at startup. On this host's AMD RDNA4 card
+# (gfx1201) the ROCm/HIP path reliably stalled past any sane load timeout on
+# larger MoE models — comgr JIT-compiling GPU kernels under memory pressure,
+# GPU sitting near-idle the whole time. Switching to Vulkan fixed it outright,
+# same speed once loaded. If you're on a different/older GPU where ROCm is
+# known-good, an explicit "-rocm" tag may still be worth it; test both.
+Image=docker.io/ollama/ollama:0.33.1
+ContainerName=ollama
+EnvironmentFile=__OLLAMA_DIR__/ollama.env
+
+# Joins the shared inter-container network so other services on this host can
+# reach the API at ollama.local:11434. Requires the network to already exist
+# (podman network create AI-network) — see README "Prerequisites".
+Network=AI-network
+NetworkAlias=ollama.local
+# Loopback-only: the API has no authentication (see SECURITY.md). Widening
+# this needs something in front of it.
+PublishPort=127.0.0.1:11434:11434
+
+Volume=__OLLAMA_DIR__/data:/root/.ollama:U,z
+
+# GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
+# which also wants /dev/kfd.
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+# Needed on SELinux systems so the container may access the mounted GPU
+# device and volume. Harmless on non-SELinux hosts.
+SecurityLabelDisable=true
+IPC=host
+
+[Service]
+Restart=on-failure
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

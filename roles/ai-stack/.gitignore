@@ -1,0 +1,13 @@
+# --- Machine-specific, not portable (not secret, but shouldn't be shared) ---
+
+# Per-machine VRAM/RAM tuning. Copy ollama.env.example -> ollama.env.
+ollama.env
+
+# Pulled models + ollama's runtime state. Several GB per model and entirely
+# machine-specific — never commit. Keep the dir, drop its contents.
+/data/*
+!/data/.gitkeep
+
+# --- Local / tooling junk ---
+.claude/
+*.log
