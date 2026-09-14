@@ -172,6 +172,23 @@ needed. Turning the machine off is safe; it just comes back up with it.
 
 ---
 
+## Agent skills
+
+`skills/` holds skills for coding agents. Both Claude Code and opencode
+discover skills in `~/.claude/skills/`, so one copy serves both:
+
+```bash
+./scripts/install-skills.sh      # symlinks skills/* there, helpers onto PATH
+```
+
+Symlinks, not copies — `git pull` is the whole update procedure.
+
+| Skill | What it does |
+|---|---|
+| `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
+
+---
+
 ## Files
 
 | File | Committed? | Notes |

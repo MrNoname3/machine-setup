@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+#
+# gitea-api — authenticated Gitea REST API calls that never expose the token.
+#
+# Why this exists: an AI agent doing Gitea work needs the credential, but the
+# credential must never land in the agent's transcript, logs, or context. This
+# script is the boundary: it reads the token from git's credential helper,
+# hands it straight to curl, and scrubs it from anything it prints. The caller
+# only ever sees API responses.
+#
+# The token is deliberately NOT passed on curl's command line (that would make
+# it briefly visible in `ps` to any process of this user) — it goes through
+# curl --config on stdin instead.
+#
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  gitea-api <METHOD> <PATH> [JSON_BODY]     raw API call, PATH is after /api/v1
+
+  gitea-api whoami                          the authenticated user
+  gitea-api repo list [LIMIT]               your repositories (default 30)
+  gitea-api repo get <owner/repo>           one repository
+  gitea-api repo create <name> [DESC]       create a repository (private)
+  gitea-api repo describe <owner/repo> <TEXT>   set the description
+  gitea-api issue list <owner/repo>         open issues
+  gitea-api issue create <owner/repo> <TITLE> [BODY]
+  gitea-api pr list <owner/repo>            open pull requests
+
+Host resolution, in order:
+  1. $GITEA_HOST
+  2. ~/.config/gitea-api/host
+  3. the host of the current repo's `origin` remote (if it is https)
+
+Examples:
+  gitea-api whoami
+  gitea-api repo describe MrNoname3/ai-stack "Self-hosted AI services"
+  gitea-api GET /repos/MrNoname3/ai-stack/issues
+  gitea-api POST /repos/MrNoname3/ai-stack/issues '{"title":"Bug","body":"..."}'
+EOF
+}
+
+die() { printf 'gitea-api: %s\n' "$*" >&2; exit 1; }
+
+# JSON-encode a string (quotes included), so titles/descriptions containing
+# quotes, newlines or backslashes cannot break the request body.
+json_str() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import json,sys; sys.stdout.write(json.dumps(sys.argv[1]))' "$1"
+  else
+    local s=${1//\\/\\\\}
+    s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}; s=${s//$'\t'/\\t}
+    printf '"%s"' "$s"
+  fi
+}
+
+# --- host ------------------------------------------------------------------
+resolve_host() {
+  if [ -n "${GITEA_HOST:-}" ]; then printf '%s' "$GITEA_HOST"; return; fi
+  local conf="${XDG_CONFIG_HOME:-$HOME/.config}/gitea-api/host"
+  if [ -r "$conf" ]; then tr -d '[:space:]' < "$conf"; return; fi
+  local url
+  url=$(git config --get remote.origin.url 2>/dev/null || true)
+  case "$url" in
+    https://*) printf '%s' "${url#https://}" | cut -d/ -f1; return ;;
+  esac
+  die "no Gitea host. Set GITEA_HOST, or write one into ${conf}, or run inside a repo whose origin is an https Gitea URL."
+}
+
+# --- credential ------------------------------------------------------------
+# Fills GITEA_USER / GITEA_PASS from git's credential helper. Both stay in
+# shell variables; nothing is printed. Callers must never echo them.
+load_credential() {
+  local cred
+  cred=$(printf 'protocol=https\nhost=%s\n\n' "$HOST" | git credential fill 2>/dev/null) \
+    || die "git credential helper failed for host ${HOST}"
+  GITEA_USER=$(printf '%s\n' "$cred" | sed -n 's/^username=//p' | head -1)
+  GITEA_PASS=$(printf '%s\n' "$cred" | sed -n 's/^password=//p' | head -1)
+  [ -n "$GITEA_PASS" ] || die "no stored credential for ${HOST}. Authenticate once (e.g. git push to a repo on that host) so the credential helper stores it."
+}
+
+# Replace the token with a placeholder anywhere it might appear in output.
+scrub() { printf '%s' "${1//$GITEA_PASS/***REDACTED***}"; }
+
+# --- request ---------------------------------------------------------------
+# api <METHOD> <PATH> [BODY]
+api() {
+  local method="$1" path="$2" body="${3:-}" out status
+  [ "${path#/}" != "$path" ] || path="/$path"
+
+  # curl reads the credential from stdin, so it never appears in argv.
+  # Escape backslashes and quotes for curl's config syntax.
+  local esc_user="${GITEA_USER//\\/\\\\}" esc_pass="${GITEA_PASS//\\/\\\\}"
+  esc_user="${esc_user//\"/\\\"}"; esc_pass="${esc_pass//\"/\\\"}"
+
+  set +e
+  out=$(printf 'user = "%s:%s"\n' "$esc_user" "$esc_pass" \
+    | curl -sS --config - \
+        -w $'\n%{http_code}' \
+        -X "$method" \
+        -H 'Content-Type: application/json' \
+        -H 'Accept: application/json' \
+        ${body:+--data-binary "$body"} \
+        "https://${HOST}/api/v1${path}" 2>&1)
+  local rc=$?
+  set -e
+  [ $rc -eq 0 ] || { scrub "$out" >&2; echo >&2; die "curl failed (exit $rc)"; }
+
+  status="${out##*$'\n'}"
+  out="${out%$'\n'*}"
+
+  scrub "$out"; echo
+  case "$status" in
+    2*) return 0 ;;
+    *)  die "HTTP $status" ;;
+  esac
+}
+
+# --- main ------------------------------------------------------------------
+[ $# -gt 0 ] || { usage; exit 0; }
+case "$1" in -h|--help|help) usage; exit 0 ;; esac
+
+HOST=$(resolve_host)
+load_credential
+
+case "$1" in
+  GET|POST|PATCH|PUT|DELETE)
+    [ $# -ge 2 ] || die "usage: gitea-api $1 <PATH> [JSON_BODY]"
+    api "$1" "$2" "${3:-}"
+    ;;
+  whoami)
+    api GET /user
+    ;;
+  repo)
+    sub="${2:-}"; shift 2 || true
+    case "$sub" in
+      list)     api GET "/user/repos?limit=${1:-30}" ;;
+      get)      [ $# -ge 1 ] || die "usage: gitea-api repo get <owner/repo>"
+                api GET "/repos/$1" ;;
+      create)   [ $# -ge 1 ] || die "usage: gitea-api repo create <name> [DESC]"
+                api POST /user/repos \
+                  "$(printf '{"name":%s,"description":%s,"private":true,"auto_init":false}' \
+                      "$(json_str "$1")" "$(json_str "${2:-}")")" ;;
+      describe) [ $# -ge 2 ] || die "usage: gitea-api repo describe <owner/repo> <TEXT>"
+                api PATCH "/repos/$1" "$(printf '{"description":%s}' "$(json_str "$2")")" ;;
+      *) die "unknown repo subcommand '${sub}' (see --help)" ;;
+    esac
+    ;;
+  issue)
+    sub="${2:-}"; shift 2 || true
+    case "$sub" in
+      list)   [ $# -ge 1 ] || die "usage: gitea-api issue list <owner/repo>"
+              api GET "/repos/$1/issues?state=open" ;;
+      create) [ $# -ge 2 ] || die "usage: gitea-api issue create <owner/repo> <TITLE> [BODY]"
+              api POST "/repos/$1/issues" \
+                "$(printf '{"title":%s,"body":%s}' "$(json_str "$2")" "$(json_str "${3:-}")")" ;;
+      *) die "unknown issue subcommand '${sub}' (see --help)" ;;
+    esac
+    ;;
+  pr)
+    sub="${2:-}"; shift 2 || true
+    case "$sub" in
+      list) [ $# -ge 1 ] || die "usage: gitea-api pr list <owner/repo>"
+            api GET "/repos/$1/pulls?state=open" ;;
+      *) die "unknown pr subcommand '${sub}' (see --help)" ;;
+    esac
+    ;;
+  *) die "unknown command '$1' (see --help)" ;;
+esac
