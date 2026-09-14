@@ -1,78 +1,40 @@
 ---
 name: gitea
-description: Manage a self-hosted Gitea instance (repositories, descriptions, pull requests, issues) through an authenticated API wrapper that never exposes the access token. Use whenever a task involves Gitea repo settings, creating repos, reading or filing issues/PRs, or any Gitea REST API call. Do NOT read the credential file or run `git credential` directly — use the wrapper.
+description: Manage a self-hosted Gitea instance (repositories, descriptions, issues, pull requests, any REST endpoint) through a wrapper that keeps the access token out of the transcript. Use for any Gitea API task; never read the credential yourself.
 ---
 
 # Gitea management
 
-All Gitea API work goes through the `gitea-api` wrapper, which lives next to
-this file and is also installed as `~/.local/bin/gitea-api` (on PATH).
+Use `gitea-api` (on PATH) for all Gitea API work.
 
-## The one rule
-
-**Never handle the token yourself.** Do not `cat ~/.git-credentials`, do not run
-`git credential fill`, do not build your own `curl` call with an Authorization
-header. The wrapper reads the credential, passes it to curl over stdin (so it
-never appears in `ps`), and scrubs it from everything it prints. That is the
-entire point: the token must never reach a transcript, a log, or an agent's
-context.
-
-Plain git operations (`git push`, `git pull`, `git clone`) already authenticate
-through the credential helper on their own — they need no wrapper.
-
-## Usage
+**The one rule: never handle the token yourself.** No `cat ~/.git-credentials`,
+no `git credential fill`, no hand-built curl with an auth header. The wrapper
+reads the credential, passes it to curl over stdin so it never shows up in
+`ps`, and scrubs it from everything it prints — that is the whole point.
+Plain `git push`/`pull`/`clone` need no wrapper; the credential helper already
+handles them.
 
 ```bash
-gitea-api whoami                                   # authenticated user
-gitea-api repo get <owner/repo>                    # repository details
-gitea-api repo create <name> [DESCRIPTION]         # new private repo
-gitea-api repo describe <owner/repo> "<TEXT>"      # set the description
-gitea-api repo list [LIMIT]                        # your repositories
+gitea-api whoami
+gitea-api repo get <owner/repo>
+gitea-api repo create <name> [DESCRIPTION]        # private
+gitea-api repo describe <owner/repo> "<TEXT>"
+gitea-api repo list [LIMIT]
 gitea-api issue list <owner/repo>
 gitea-api issue create <owner/repo> "<TITLE>" ["<BODY>"]
 gitea-api pr list <owner/repo>
 
-# Anything not covered above — the raw API, PATH is whatever follows /api/v1:
-gitea-api GET    /repos/<owner>/<repo>/branches
-gitea-api POST   /repos/<owner>/<repo>/issues '{"title":"...","body":"..."}'
-gitea-api PATCH  /repos/<owner>/<repo> '{"website":"https://example.com"}'
-gitea-api DELETE /repos/<owner>/<repo>/issues/comments/123
+# anything else — raw API, PATH is what follows /api/v1:
+gitea-api GET   /repos/<owner>/<repo>/branches
+gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 ```
 
-Output is the raw JSON response. Pipe it through `python3 -m json.tool` or
-`jq` when you need to read a single field.
+Output is raw JSON. Errors are self-explanatory; act on what they say.
 
-## Which host it talks to
+**Token scope:** the wrapper can only do what the stored token allows. A
+`403` naming a required scope (e.g. `required=[read:issue]`) means the token
+lacks it — not a bug. Widen it in Gitea (*Settings → Applications → Access
+Tokens*) only if that access is genuinely needed, then re-authenticate.
 
-Resolved in this order:
-
-1. `$GITEA_HOST`
-2. `~/.config/gitea-api/host`
-3. the host of the current repository's `origin` remote, if it is an https URL
-
-So inside a checkout of a Gitea-hosted repo it just works; elsewhere, set
-`GITEA_HOST`.
-
-## Token scope matters
-
-The wrapper can only do what the stored token is allowed to do. A narrow token
-is good practice, but it means some commands return `HTTP 403` with a message
-naming the missing scope, for example:
-
-```
-token does not have at least one of required scope(s), required=[read:issue]
-```
-
-That is not a bug in the wrapper — widen the token in Gitea
-(*Settings → Applications → Access Tokens*) only if the extra access is
-actually needed, then re-authenticate so the credential helper stores the new
-token.
-
-## Failure modes worth recognising
-
-| Symptom | Meaning |
-|---|---|
-| `no stored credential for <host>` | The credential helper has nothing for that host. Do one `git push`/`clone` against it first. |
-| `HTTP 403` naming a scope | The token lacks that scope (see above). |
-| `HTTP 404` on a repo that exists | Usually a typo in `owner/repo`, or the token cannot see a private repo. |
-| `no Gitea host` | Not in a Gitea checkout and `GITEA_HOST` is unset. |
+Host comes from `$GITEA_HOST`, else `~/.config/gitea-api/host`, else the
+current repo's https `origin`.
