@@ -67,7 +67,7 @@ for skill in "$SRC_DIR"/*/; do
   # Executables shipped with the skill go on PATH too, so agents can call
   # them by bare name from any directory.
   for f in "$skill"*; do
-    [ -f "$f" ] && [ -x "$f" ] || continue
+    if [ ! -f "$f" ] || [ ! -x "$f" ]; then continue; fi
     say "  bin '$(basename "$f")' -> $BIN_DST/$(basename "$f")"
     run ln -sfn "$f" "$BIN_DST/$(basename "$f")"
   done
