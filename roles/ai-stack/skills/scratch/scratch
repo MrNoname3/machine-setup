@@ -70,9 +70,13 @@ fi
 # One box per directory: distinct projects must not share state, and the name
 # has to be stable across invocations. The hash disambiguates same-named dirs.
 box_name() {
-  local base hash
-  base=$(basename "$PWD" | tr -c '[:alnum:]_.-' '-' | cut -c1-24)
-  hash=$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)
+  local dir base hash
+  # Resolve symlinks first. /home is a symlink to /var/home on atomic Fedora,
+  # so the same project reached by either spelling would otherwise hash to two
+  # different names — and the box you created would not be the box you delete.
+  dir=$(cd "$PWD" && pwd -P)
+  base=$(basename "$dir" | tr -c '[:alnum:]_.-' '-' | cut -c1-24)
+  hash=$(printf '%s' "$dir" | cksum | cut -d' ' -f1)
   printf 'scratch-%s-%s' "$base" "$hash"
 }
 
@@ -85,15 +89,16 @@ ensure_box() {
     "${PODMAN[@]}" start "$name" >/dev/null 2>&1 || true
     return
   fi
+  local dir; dir=$(cd "$PWD" && pwd -P)
   printf '%s: creating throwaway box %s from %s\n' "$SELF" "$name" "$IMAGE" >&2
   "${PODMAN[@]}" run -d --name "$name" \
     --label "$LABEL=1" \
-    --label "$LABEL.dir=$PWD" \
+    --label "$LABEL.dir=$dir" \
     --security-opt label=disable \
     `# Debian/Ubuntu drop some binaries in /usr/games, which a non-login shell` \
     `# never sees — so an installed program looks missing right after install.` \
     -e PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games \
-    -v "$PWD:/work" -w /work \
+    -v "$dir:/work" -w /work \
     "$IMAGE" sleep infinity >/dev/null \
     || die "could not create the box"
 }
