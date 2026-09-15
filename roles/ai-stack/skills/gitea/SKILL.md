@@ -1,18 +1,20 @@
 ---
 name: gitea
-description: Manage a self-hosted Gitea instance (repositories, descriptions, issues, pull requests, any REST endpoint) through a wrapper that keeps the access token out of the transcript. Use for any Gitea API task; never read the credential yourself.
+description: Query and manage a self-hosted Gitea instance with the `gitea-api` command — repositories, settings, branches, issues, pull requests, and CI (Actions) runs, job logs and re-runs. Authentication is automatic, so no token, API key or environment variable is needed or should be looked for. Use this for any Gitea question, including "why did CI fail".
 ---
 
 # Gitea management
 
-Use `gitea-api` (on PATH) for all Gitea API work.
+Use `gitea-api` (already on PATH) for all Gitea API work.
 
-**The one rule: never handle the token yourself.** No `cat ~/.git-credentials`,
-no `git credential fill`, no hand-built curl with an auth header. The wrapper
-reads the credential, passes it to curl over stdin so it never shows up in
-`ps`, and scrubs it from everything it prints — that is the whole point.
-Plain `git push`/`pull`/`clone` need no wrapper; the credential helper already
-handles them.
+**Authentication is automatic.** You do not need a token and must not go
+looking for one: the wrapper reads the credential itself, passes it to curl
+over stdin so it never shows up in `ps`, and scrubs it from everything it
+prints. Never `cat ~/.git-credentials`, never run `git credential fill`, never
+hand-build a curl call with an auth header — that would leak the token into
+the transcript, which is exactly what this exists to prevent. Plain
+`git push`/`pull`/`clone` need no wrapper either; they authenticate on their
+own.
 
 ```bash
 gitea-api whoami
@@ -29,12 +31,37 @@ gitea-api GET   /repos/<owner>/<repo>/branches
 gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 ```
 
-Output is raw JSON. Errors are self-explanatory; act on what they say.
+## CI / Actions
 
-**Token scope:** the wrapper can only do what the stored token allows. A
-`403` naming a required scope (e.g. `required=[read:issue]`) means the token
-lacks it — not a bug. Widen it in Gitea (*Settings → Applications → Access
-Tokens*) only if that access is genuinely needed, then re-authenticate.
+Investigating a failed build, newest run first:
+
+```bash
+gitea-api GET /repos/<o>/<r>/actions/tasks?limit=5      # status per run
+gitea-api GET /repos/<o>/<r>/actions/runs/<run>/jobs    # job ids + conclusion
+gitea-api GET /repos/<o>/<r>/actions/jobs/<job>/logs    # the actual error
+```
+
+`tasks` is the quickest overview: it returns `status`, `run_number`,
+`head_branch` and `display_title` together. Read the job log before guessing
+at a cause — the failing command and its output are in there.
+
+Re-running (only useful if the failure was transient; a genuine code fault
+will just fail again, so fix the code instead):
+
+```bash
+gitea-api POST /repos/<o>/<r>/actions/runs/<run>/rerun
+gitea-api POST /repos/<o>/<r>/actions/runs/<run>/rerun-failed-jobs
+gitea-api POST /repos/<o>/<r>/actions/workflows/<file.yml>/dispatches '{"ref":"main"}'
+```
+
+## Notes
+
+Output is raw JSON; pipe through `jq` when you need one field. Errors are
+self-explanatory — act on what they say.
+
+A `403` naming a scope (e.g. `required=[read:issue]`) means the stored token
+lacks it, not that the wrapper is broken. Widen it in Gitea only if that
+access is genuinely needed.
 
 Host comes from `$GITEA_HOST`, else `~/.config/gitea-api/host`, else the
 current repo's https `origin`.
