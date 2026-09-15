@@ -5,7 +5,10 @@ description: Query and manage a self-hosted Gitea instance with the `gitea-api` 
 
 # Gitea management
 
-Use `gitea-api` (already on PATH) for all Gitea API work.
+Use `gitea-api` for all Gitea API work. It lives at
+`~/.claude/skills/gitea/gitea-api` and is symlinked into `~/.local/bin`. If a
+shell answers `command not found`, that directory is not on its PATH — call it
+by the full path above rather than hunting for an installation.
 
 **Authentication is automatic.** You do not need a token and must not go
 looking for one: the wrapper reads the credential itself, passes it to curl
