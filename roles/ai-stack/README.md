@@ -187,6 +187,29 @@ Symlinks, not copies — `git pull` is the whole update procedure.
 |---|---|
 | `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, CI runs and logs, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
 | `host-exec` | Answer "am I in a sandbox?" and run commands on the real host when the answer is yes. A containerised shell makes an installed program look missing and a running service look stopped; `host-exec --check` settles it instead of letting an agent guess. Reports `native` plainly on a bare machine and passes commands straight through, so it never invents a sandbox that isn't there. |
+| `scratch` | Keep installs off the host. `scratch install` / `scratch run` put packages and experiments in a throwaway podman box that mounts the current directory at `/work`; `scratch venv` covers Python-only needs; `scratch list` / `scratch rm` make cleanup possible. Deliberately not distrobox: that mounts the real `$HOME`, which is what we are protecting. |
+
+Call skill helpers by their full path — `~/.claude/skills/<name>/<helper>`. The
+bare name needs `~/.local/bin` on PATH, which several shells here do not have,
+and opencode's sandboxing rule refuses a bare name outside this repository.
+
+### Global rules
+
+Some instructions are about the machine rather than any one repository — "don't
+install things on the host" is as true in a scratch directory as in a checkout.
+Those live in `rules/` and are installed as a marked block in the files both
+tools read globally:
+
+```bash
+./scripts/install-agent-rules.sh     # --dry-run to preview, --remove to undo
+```
+
+It writes `~/.claude/CLAUDE.md` (Claude Code) and `~/.config/opencode/AGENTS.md`
+(opencode), touching only the text between its own markers, and refuses to run
+inside a flatpak sandbox where the second path is redirected. A skill's
+description alone is not reliable enough for the local model — measured today:
+it ignored the `scratch` skill until the rule was in place, then reached for it
+first thing.
 
 ---
 
@@ -264,8 +287,9 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `ollama.container` | ✅ | Quadlet template (path is a placeholder). |
 | `ollama.env.example` | ✅ | Template for `ollama.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / install-credential-guard / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
+| `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: Renovate's built-in `quadlet` manager reads the pinned image straight from `ollama.container`. |

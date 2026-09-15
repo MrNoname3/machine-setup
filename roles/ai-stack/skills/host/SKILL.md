@@ -10,9 +10,13 @@ host-exec --check              # where am I, and does a way out exist
 host-exec <command> [args...]  # run it on the host — or directly, if native
 ```
 
-The script is at `~/.claude/skills/host/host-exec` and is symlinked into
-`~/.local/bin`. If a shell answers `command not found`, that directory is not
-on its PATH — call it by the full path.
+Call it by its full path, `~/.claude/skills/host/host-exec`, which always
+works. The bare name is symlinked into `~/.local/bin`, but that needs the
+directory on PATH, and opencode's sandboxing rule refuses a bare name outside
+this skill's own repository.
+
+Reaching the host is not permission to change it: never use this to install
+packages on the host. That is what the `scratch` skill is for.
 
 ## When to run `--check`
 

@@ -5,10 +5,11 @@ description: Query and manage a self-hosted Gitea instance with the `gitea-api` 
 
 # Gitea management
 
-Use `gitea-api` for all Gitea API work. It lives at
-`~/.claude/skills/gitea/gitea-api` and is symlinked into `~/.local/bin`. If a
-shell answers `command not found`, that directory is not on its PATH — call it
-by the full path above rather than hunting for an installation.
+Use `gitea-api` for all Gitea API work. Call it by its full path,
+`~/.claude/skills/gitea/gitea-api`, which always works. The bare name is
+symlinked into `~/.local/bin`, but that needs the directory on PATH, and
+opencode's sandboxing rule refuses a bare name outside this skill's own
+repository. A `command not found` means the PATH, not a missing install.
 
 **Authentication is automatic.** You do not need a token and must not go
 looking for one: the wrapper reads the credential itself, passes it to curl
