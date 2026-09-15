@@ -185,7 +185,57 @@ Symlinks, not copies — `git pull` is the whole update procedure.
 
 | Skill | What it does |
 |---|---|
-| `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
+| `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, CI runs and logs, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
+| `host-exec` | Answer "am I in a sandbox?" and run commands on the real host when the answer is yes. A containerised shell makes an installed program look missing and a running service look stopped; `host-exec --check` settles it instead of letting an agent guess. Reports `native` plainly on a bare machine and passes commands straight through, so it never invents a sandbox that isn't there. |
+
+---
+
+## Driving the local models: opencode
+
+[opencode](https://opencode.ai) is the terminal client used to point an agent
+at the models this stack serves.
+
+```bash
+./scripts/install-opencode.sh    # config + provider package + a safety check
+```
+
+Three things have to hold, and each failed quietly at least once here:
+
+1. **The provider config** points at `http://localhost:11434/v1`. Tracked as
+   `opencode/opencode.json` and symlinked into your opencode config directory.
+2. **`@ai-sdk/openai-compatible` must be installed** in that same directory.
+   If it isn't, opencode drops the provider without a word and reports
+   `Model not found: ollama/… Did you mean: ollama-cloud?` — which reads like a
+   broken provider and is actually a missing package.
+3. **`permission.external_directory: "deny"`** must be set, or a local model
+   can read `~/.git-credentials` and print your token — see
+   [SECURITY.md](SECURITY.md). The installer verifies this rather than assuming
+   it, and refuses to finish if it is missing.
+
+Ollama's own docs require **64k+ context** for opencode, which is what
+`OLLAMA_CONTEXT_LENGTH=65536` in `ollama.env.example` provides.
+
+Run the installer **on the host**, not inside a flatpak sandbox: there
+`$XDG_CONFIG_HOME` is redirected and the config would land where opencode never
+looks. The script detects this and stops rather than installing into the void.
+
+### Known upstream bug: opencode stalls at `> build · <model>`
+
+opencode intermittently prints the model banner and then never sends the
+request — no CPU, no tokens, nothing in the log after `message=init`. This is
+not a fault in this stack: it is widely reported against opencode's
+ollama-over-`@ai-sdk/openai-compatible` path
+([#17619](https://github.com/anomalyco/opencode/issues/17619),
+[#22132](https://github.com/anomalyco/opencode/issues/22132),
+[#25352](https://github.com/anomalyco/opencode/issues/25352)), with no upstream
+fix. The one concrete root cause anyone has published is
+[#21903](https://github.com/anomalyco/opencode/issues/21903): opencode's schema
+accepts only `reasoning_text` / `reasoning_opaque`, so Ollama's generic
+`reasoning` field fails validation silently — which would explain why a
+reasoning model like `gpt-oss` is affected.
+
+There is no setting that fixes it. Retrying does: kill the run once it has sat
+at `init` for ~40s and start it again.
 
 ---
 
@@ -195,7 +245,9 @@ Symlinks, not copies — `git pull` is the whole update procedure.
 |------|-----------|-------|
 | `ollama.container` | ✅ | Quadlet template (path is a placeholder). |
 | `ollama.env.example` | ✅ | Template for `ollama.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs (`--help` on the first two). |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode (`--help` on most). |
+| `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
+| `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: Renovate's built-in `quadlet` manager reads the pinned image straight from `ollama.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |

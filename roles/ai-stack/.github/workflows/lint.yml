@@ -29,8 +29,13 @@ jobs:
           $SUDO apt-get update -qq
           $SUDO apt-get install -y --no-install-recommends shellcheck yamllint
 
-      - name: shellcheck (scripts)
-        run: shellcheck scripts/*.sh
+      - name: shellcheck (scripts + skill helpers)
+        # Skills ship executables of their own, and they are the code agents
+        # actually run. Lint whatever is marked executable, so adding a skill
+        # does not silently add unlinted shell.
+        run: |
+          mapfile -t skill_bins < <(find skills -type f -perm -u+x | sort)
+          shellcheck scripts/*.sh "${skill_bins[@]}"
 
       - name: yamllint (workflows)
         run: yamllint .github/workflows/

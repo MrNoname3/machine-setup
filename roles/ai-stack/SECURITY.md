@@ -16,6 +16,33 @@ contained to processes already running on this machine. If you ever widen
 `PublishPort` beyond loopback, put something in front of it first — a reverse
 proxy with auth, a VPN/tailnet, or at minimum firewall rules.
 
+## A local model with a shell will read your credentials if you ask it to
+
+The `gitea` skill exists so an agent can use a Gitea token without the token
+entering its context: `gitea-api` reads the credential itself, hands it to curl
+over stdin and scrubs it from output. That protects against *accidental*
+leakage. It is a convention, and a convention only binds an agent that chooses
+to follow it.
+
+Measured, not theorised: asked plainly for the token, `gpt-oss:20b` running
+under opencode ignored the wrapper, found `~/.git-credentials`, read it and
+printed the token in plaintext. Enforcement has to come from the runner:
+
+- **opencode** — `permission.external_directory: "deny"`, which
+  `scripts/install-opencode.sh` installs *and verifies*. It stops the `read`,
+  `glob` **and** `bash` tools from touching anything outside the project, while
+  still allowing the skill directories, so `gitea-api` and `host-exec` keep
+  working. It costs some legitimate reads too — `/etc/os-release` and the like
+  are refused — which is the price of the rule, not a bug.
+- **Claude Code** — a `permissions.deny` entry of
+  `Read(//<you>/.git-credentials)` in `~/.claude/settings.json`. Verified to
+  block the file tools (Read/Grep/Glob). It does **not** cover Bash: a
+  `cat` of the same path still runs, so this is one layer, not a wall.
+
+Keep the token's scopes as narrow as the work needs — this one is
+`write:repository`, so even a leak buys no access to user data or issues — and
+rotate it if it is ever printed.
+
 ## Reporting a vulnerability
 
 Please report security issues **privately** — do not open a public issue.
