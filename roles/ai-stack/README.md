@@ -234,8 +234,20 @@ accepts only `reasoning_text` / `reasoning_opaque`, so Ollama's generic
 `reasoning` field fails validation silently — which would explain why a
 reasoning model like `gpt-oss` is affected.
 
-There is no setting that fixes it. Retrying does: kill the run once it has sat
-at `init` for ~40s and start it again.
+There is no setting that fixes it. Retrying does, so `scripts/oc-run.sh` runs a
+task and retries past the stall:
+
+```bash
+scripts/oc-run.sh "$PWD" /tmp/answer.txt 'Did the latest CI run pass?'
+```
+
+It also hops out to the host by itself when started from inside a sandbox, and
+finds the opencode binary rather than trusting PATH — Homebrew installs it
+where only an *interactive* profile looks, which a `flatpak-spawn` login shell
+is not. `MODEL`, `OC_TRIES`, `OC_INIT_S` and `OPENCODE` override the defaults.
+
+**This script is meant to be deleted.** It works around someone else's bug; if
+upstream fixes it, drop the file and call `opencode run` directly.
 
 ---
 
@@ -245,7 +257,7 @@ at `init` for ~40s and start it again.
 |------|-----------|-------|
 | `ollama.container` | ✅ | Quadlet template (path is a placeholder). |
 | `ollama.env.example` | ✅ | Template for `ollama.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode (`--help` on most). |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
