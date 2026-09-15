@@ -22,7 +22,7 @@ After=network-online.target podman.socket
 # GPU sitting near-idle the whole time. Switching to Vulkan fixed it outright,
 # same speed once loaded. If you're on a different/older GPU where ROCm is
 # known-good, an explicit "-rocm" tag may still be worth it; test both.
-Image=docker.io/ollama/ollama:0.33.1
+Image=docker.io/ollama/ollama:0.34.0
 ContainerName=ollama
 EnvironmentFile=__OLLAMA_DIR__/ollama.env
 
