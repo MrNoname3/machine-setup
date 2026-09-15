@@ -36,14 +36,17 @@ gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 Investigating a failed build, newest run first:
 
 ```bash
-gitea-api GET /repos/<o>/<r>/actions/tasks?limit=5      # status per run
+gitea-api GET /repos/<o>/<r>/actions/runs?limit=5       # incl. queued runs
+gitea-api GET /repos/<o>/<r>/actions/tasks?limit=5      # started/finished only
 gitea-api GET /repos/<o>/<r>/actions/runs/<run>/jobs    # job ids + conclusion
 gitea-api GET /repos/<o>/<r>/actions/jobs/<job>/logs    # the actual error
 ```
 
-`tasks` is the quickest overview: it returns `status`, `run_number`,
-`head_branch` and `display_title` together. Read the job log before guessing
-at a cause — the failing command and its output are in there.
+`tasks` gives the friendlier summary (`status`, `run_number`, `head_branch`,
+`display_title` in one place) but omits runs that are still **queued** — so a
+just-pushed commit looks like it produced no run at all. Use `runs` when a
+build seems missing. Read the job log before guessing at a cause; the failing
+command and its output are in there.
 
 Re-running (only useful if the failure was transient; a genuine code fault
 will just fail again, so fix the code instead):
