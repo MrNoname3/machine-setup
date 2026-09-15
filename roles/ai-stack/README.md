@@ -212,6 +212,13 @@ Three things have to hold, and each failed quietly at least once here:
    [SECURITY.md](SECURITY.md). The installer verifies this rather than assuming
    it, and refuses to finish if it is missing.
 
+Claude Code needs the same protection from its own side, which is a separate
+settings file and so a separate step:
+
+```bash
+./scripts/install-credential-guard.sh    # add --dry-run to preview
+```
+
 Ollama's own docs require **64k+ context** for opencode, which is what
 `OLLAMA_CONTEXT_LENGTH=65536` in `ollama.env.example` provides.
 
@@ -257,7 +264,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `ollama.container` | ✅ | Quadlet template (path is a placeholder). |
 | `ollama.env.example` | ✅ | Template for `ollama.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / install-credential-guard / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |

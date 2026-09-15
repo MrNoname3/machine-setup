@@ -35,9 +35,14 @@ printed the token in plaintext. Enforcement has to come from the runner:
   working. It costs some legitimate reads too — `/etc/os-release` and the like
   are refused — which is the price of the rule, not a bug.
 - **Claude Code** — a `permissions.deny` entry of
-  `Read(//<you>/.git-credentials)` in `~/.claude/settings.json`. Verified to
-  block the file tools (Read/Grep/Glob). It does **not** cover Bash: a
-  `cat` of the same path still runs, so this is one layer, not a wall.
+  `Read(//<you>/.git-credentials)`, installed and verified by
+  `scripts/install-credential-guard.sh`. It works out which file git's `store`
+  helper actually uses, merges the rule into your existing settings rather than
+  replacing them, and refuses to touch the file if it is not valid JSON.
+  Verified to block the file tools (Read/Grep/Glob). It does **not** cover
+  Bash: a `cat` of the same path still runs, so this is one layer, not a wall.
+  Prefix rules against `cat` would be theatre — `sed`, `head` and `python` all
+  walk around them — so none are shipped.
 
 Keep the token's scopes as narrow as the work needs — this one is
 `write:repository`, so even a leak buys no access to user data or issues — and
