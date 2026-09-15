@@ -33,20 +33,32 @@ gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 
 ## CI / Actions
 
-Investigating a failed build, newest run first:
+Start here — no ids, paths or URLs needed. Inside a checkout the repository is
+taken from `origin`; elsewhere append `owner/repo`:
+
+```bash
+gitea-api ci              # latest run: status, conclusion, branch, title, url
+gitea-api ci log          # the failing job's log, tail (add `full` for all)
+gitea-api ci rerun        # re-run the failed jobs
+```
+
+**Read the log before guessing at a cause.** The failing command and its
+output are in there; a guessed diagnosis is worse than none.
+
+Re-running only helps a genuinely transient failure (a flaky network, a
+runner that died). A real code fault will fail again — fix the code instead.
+
+The underlying endpoints, if you need something the above does not cover:
 
 ```bash
 gitea-api GET /repos/<o>/<r>/actions/runs?limit=5       # incl. queued runs
 gitea-api GET /repos/<o>/<r>/actions/tasks?limit=5      # started/finished only
-gitea-api GET /repos/<o>/<r>/actions/runs/<run>/jobs    # job ids + conclusion
-gitea-api GET /repos/<o>/<r>/actions/jobs/<job>/logs    # the actual error
+gitea-api GET /repos/<o>/<r>/actions/runs/<run>/jobs
+gitea-api GET /repos/<o>/<r>/actions/jobs/<job>/logs
 ```
 
-`tasks` gives the friendlier summary (`status`, `run_number`, `head_branch`,
-`display_title` in one place) but omits runs that are still **queued** — so a
-just-pushed commit looks like it produced no run at all. Use `runs` when a
-build seems missing. Read the job log before guessing at a cause; the failing
-command and its output are in there.
+Note `tasks` omits runs that are still **queued**, so a just-pushed commit can
+look like it produced no run at all — use `runs` when a build seems missing.
 
 Re-running (only useful if the failure was transient; a genuine code fault
 will just fail again, so fix the code instead):

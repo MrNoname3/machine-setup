@@ -28,6 +28,11 @@ Usage:
   gitea-api issue create <owner/repo> <TITLE> [BODY]
   gitea-api pr list <owner/repo>            open pull requests
 
+  gitea-api ci [status]                     latest CI run (repo auto-detected)
+  gitea-api ci log [full]                   its failing job's log (tail by default)
+  gitea-api ci rerun                        re-run the failed jobs
+    …each accepts an optional owner/repo when outside a checkout.
+
 Host resolution, in order:
   1. $GITEA_HOST
   2. ~/.config/gitea-api/host
@@ -42,6 +47,22 @@ EOF
 }
 
 die() { printf 'gitea-api: %s\n' "$*" >&2; exit 1; }
+
+# owner/repo of the current checkout, derived from origin. Lets `ci` and
+# friends work with no arguments — an agent inside a clone should not have to
+# be told which repository it is standing in.
+detect_repo() {
+  local url
+  url=$(git config --get remote.origin.url 2>/dev/null) \
+    || die "not in a git repo — pass <owner/repo> explicitly"
+  url="${url%.git}"
+  case "$url" in
+    https://*) printf '%s' "${url#https://}" | cut -d/ -f2- ;;
+    *:*)       printf '%s' "${url##*:}" ;;
+    *) die "cannot derive owner/repo from origin '$url' — pass it explicitly" ;;
+  esac
+}
+
 
 # JSON-encode a string (quotes included), so titles/descriptions containing
 # quotes, newlines or backslashes cannot break the request body.
@@ -164,6 +185,80 @@ case "$1" in
       list) [ $# -ge 1 ] || die "usage: gitea-api pr list <owner/repo>"
             api GET "/repos/$1/pulls?state=open" ;;
       *) die "unknown pr subcommand '${sub}' (see --help)" ;;
+    esac
+    ;;
+  ci)
+    # One-step CI answers. Repo defaults to the current checkout's origin, so
+    # "why did CI fail" needs no ids, paths or URLs from the caller.
+    sub="${2:-status}"
+    shift 2 2>/dev/null || shift $#
+    # Remaining args, in any order: `full` and/or owner/repo.
+    full=0; repo=""
+    for a in "$@"; do
+      case "$a" in
+        full) full=1 ;;
+        */*)  repo="$a" ;;
+        *)    die "unexpected argument '$a' (use: ci [status|log|rerun] [full] [owner/repo])" ;;
+      esac
+    done
+    repo="${repo:-$(detect_repo)}"
+    # Python snippets live in variables: a heredoc piped to `python3 -` would
+    # take over stdin, leaving no way to feed it the JSON.
+    IFS= read -r -d '' PY_RUNID <<'PY' || true
+import json,sys
+r = json.load(sys.stdin)["workflow_runs"]
+print(r[0]["id"] if r else "")
+PY
+    IFS= read -r -d '' PY_STATUS <<'PY' || true
+import json,sys
+r = json.load(sys.stdin)["workflow_runs"][0]
+print("repo      :", sys.argv[1])
+print("run       : #%s (id %s)" % (r["run_number"], r["id"]))
+print("workflow  :", r["path"])
+print("branch    :", r.get("head_branch") or r["path"].split("@")[-1])
+print("status    : %s   conclusion: %s" % (r.get("status"), r.get("conclusion")))
+print("title     :", r["display_title"])
+print("url       :", r["html_url"])
+PY
+    IFS= read -r -d '' PY_JOB <<'PY' || true
+import json,sys
+jobs = json.load(sys.stdin).get("jobs", [])
+bad = [j for j in jobs if j.get("conclusion") not in ("success", None)]
+pick = bad or jobs
+print(pick[0]["id"] if pick else "")
+PY
+
+    runs=$(api GET "/repos/$repo/actions/runs?limit=1")
+    run_id=$(printf '%s' "$runs" | python3 -c "$PY_RUNID")
+    [ -n "$run_id" ] || die "no CI runs found for $repo"
+
+    case "$sub" in
+      status)
+        printf '%s' "$runs" | python3 -c "$PY_STATUS" "$repo"
+        ;;
+      log)
+        # The failing job's log — that is what actually explains a red build.
+        job=$(api GET "/repos/$repo/actions/runs/$run_id/jobs" | python3 -c "$PY_JOB")
+        [ -n "$job" ] || die "no jobs found for run $run_id"
+        log=$(api GET "/repos/$repo/actions/jobs/$job/logs")
+        if [ "$full" -eq 1 ]; then
+          printf '%s\n' "$log"
+        else
+          # A whole job log is tens of KB; the failure is almost always at the
+          # end. Show the tail by default so an agent does not drown in setup
+          # noise, and say how to get the rest.
+          total=$(printf '%s\n' "$log" | wc -l)
+          if [ "$total" -gt 80 ]; then
+            printf '... (showing last 80 of %s lines; use "ci log full" for all)\n\n' "$total"
+          fi
+          printf '%s\n' "$log" | tail -80
+        fi
+        ;;
+      rerun)
+        api POST "/repos/$repo/actions/runs/$run_id/rerun-failed-jobs" >/dev/null \
+          && echo "re-ran failed jobs of run $run_id in $repo"
+        ;;
+      *) die "unknown ci subcommand '${sub}' (use: status | log | rerun)" ;;
     esac
     ;;
   *) die "unknown command '$1' (see --help)" ;;
