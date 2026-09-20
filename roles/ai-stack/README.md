@@ -2,9 +2,21 @@
 
 Self-hosted AI services, each a rootless **Podman** container managed by a
 **systemd** user *quadlet* so it survives reboots and starts on its own. The
-first (and so far only) service here is **[Ollama](https://ollama.com)**
-(local LLM server, GPU-accelerated) — more may join later; this README and
-the layout below currently describe just that one.
+first service here is **[Ollama](https://ollama.com)** (local LLM server,
+GPU-accelerated); each lives in its own directory under `services/`.
+
+```
+services/<name>/<name>.container     quadlet template — this is what defines a service
+services/<name>/<name>.env.example   per-machine tuning template
+services/<name>/{data,…}/            state; created by setup.sh, gitignored
+
+scripts/                             lifecycle + agent tooling, service-agnostic
+skills/  rules/  opencode/           agent configuration, not tied to a service
+```
+
+Adding a service means adding `services/<name>/<name>.container`. The scripts
+read the rest out of it — including which state directories to create, which
+they take from its `Volume=` lines — so none of them needs an edit.
 
 ---
 
@@ -13,9 +25,9 @@ the layout below currently describe just that one.
 | Piece | Role |
 |-------|------|
 | `ollama/ollama` container | Serves the Ollama API on `127.0.0.1:11434`; pulls, loads, and unloads models on demand. |
-| `ollama.env.example` → `ollama.env` | Per-machine tuning (max loaded models, parallelism, load timeout, context length). **Not secret** — gitignored because it's VRAM/RAM-dependent, not portable. |
-| `data/` | Pulled models + ollama's runtime state. Several GB per model, machine-specific — gitignored (kept via `.gitkeep`). |
-| `ollama.container` | Quadlet unit template; `scripts/setup.sh` installs it. |
+| `services/ollama/ollama.env.example` → `ollama.env` | Per-machine tuning (max loaded models, parallelism, load timeout, context length). **Not secret** — gitignored because it's VRAM/RAM-dependent, not portable. |
+| `services/ollama/data/` | Pulled models + ollama's runtime state, including a generated private key. Several GB per model, machine-specific — gitignored, created by `setup.sh`. |
+| `services/ollama/ollama.container` | Quadlet unit template; `scripts/setup.sh` installs it. |
 | systemd user service + lingering | Auto-start on boot, restart on failure, no login needed. |
 
 ---
@@ -27,12 +39,12 @@ the layout below currently describe just that one.
 - Permission to enable **lingering** (`loginctl enable-linger <user>`; may need sudo).
 - A GPU with the right host driver and a `/dev/dri` render node for the
   Vulkan backend (AMD/Intel; NVIDIA works too via its own Vulkan ICD). No GPU?
-  Drop the `AddDevice=`/`GroupAdd=`/`SecurityLabelDisable=` lines from
-  `ollama.container` and it runs on CPU.
+  Drop the `AddDevice=`/`GroupAdd=`/`SecurityLabelDisable=` lines from the
+  quadlet and it runs on CPU.
 - An existing Podman network named `AI-network`
   (`podman network create AI-network`) that other containers on this host also
   join, so they can reach Ollama at `ollama.local:11434`. Not using that
-  setup? Replace `Network=`/`NetworkAlias=` in `ollama.container` with
+  setup? Replace `Network=`/`NetworkAlias=` in the quadlet with
   whatever fits (e.g. `Network=host`, or drop both for Podman's default
   network).
 
@@ -44,10 +56,9 @@ the layout below currently describe just that one.
 git clone <this-repo> ai-stack
 cd ai-stack
 
-# 1. Per-machine tuning (defaults are fine to start; adjust for your VRAM/RAM).
-cp ollama.env.example ollama.env
-
-# 2. Install + start (idempotent — safe to re-run; add --dry-run to preview).
+# Install + start (idempotent — safe to re-run; add --dry-run to preview).
+# Copies each <name>.env.example to <name>.env on first run; the defaults are
+# fine to start with, and tuned per machine afterwards.
 ./scripts/setup.sh
 ```
 
@@ -59,7 +70,7 @@ curl -s http://127.0.0.1:11434/api/version
 
 ## GPU backend: Vulkan, not ROCm
 
-`ollama.container` pins the **plain** image (`docker.io/ollama/ollama:X.Y.Z`),
+The quadlet pins the **plain** image (`docker.io/ollama/ollama:X.Y.Z`),
 not the `-rocm` variant — on purpose. The plain image ships a Vulkan backend
 (Mesa RADV) alongside ROCm/CUDA and auto-detects whichever applies.
 
@@ -84,9 +95,9 @@ which one actually finishes loading your models.
 
 ## Per-machine tuning
 
-The machine-specific knobs live in **`ollama.env`** (gitignored, not secret),
+The machine-specific knobs live in **`services/ollama/ollama.env`** (gitignored, not secret),
 so the same repo can drive a laptop with a small GPU and a desktop with a big
-one using different settings. Edit it, then `./scripts/setup.sh` to restart
+one using different settings. Edit it, then `./scripts/setup.sh ollama` to restart
 with the new values.
 
 | `ollama.env` variable | Meaning | Too high costs you |
@@ -108,7 +119,7 @@ Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
 Near-identical file sizes (~14 GB), a ~7× difference in context cost. So this
 value is tuned per model family, not per model size: a small-KV MoE handles 64k
 comfortably, while a dense model of the same footprint wants 32768 or less.
-Check `podman logs ollama` for `offloaded N/M layers` and `kv_cache: size`
+Check `./scripts/logs.sh ollama` for `offloaded N/M layers` and `kv_cache: size`
 after a load rather than estimating — a partial offload is the signal that the
 context is too big for that model on this card.
 
@@ -133,12 +144,12 @@ won't load in any reasonable time no matter how these are tuned — check
 ## Operating it
 
 ```bash
-./scripts/status.sh          # service + container status
-./scripts/logs.sh            # follow logs (optional arg: tail line count)
+./scripts/status.sh          # every service: systemd state, container, ports
+./scripts/logs.sh ollama     # follow one service's logs (optional tail count)
 systemctl --user restart ollama.service
 git pull && ./scripts/setup.sh   # apply an image version bump (Renovate PR) + restart
-./scripts/uninstall.sh       # stop + remove (keeps data/, i.e. your pulled models)
-./scripts/uninstall.sh --purge   # also delete data/ (every pulled model is lost)
+./scripts/uninstall.sh       # stop + remove, keeping models
+./scripts/uninstall.sh --purge   # also empty each service's state directories
 ```
 
 ---
@@ -285,26 +296,26 @@ upstream fixes it, drop the file and call `opencode run` directly.
 
 | File | Committed? | Notes |
 |------|-----------|-------|
-| `ollama.container` | ✅ | Quadlet template (path is a placeholder). |
-| `ollama.env.example` | ✅ | Template for `ollama.env`. |
+| `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
+| `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
 | `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
-| `renovate.json` | ✅ | Renovate config. No custom manager needed: Renovate's built-in `quadlet` manager reads the pinned image straight from `ollama.container`. |
+| `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
-| `ollama.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
-| `data/` | ❌ gitignored | Pulled models + ollama's runtime state. |
+| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
+| `services/*/{data,…}/` | ❌ gitignored | Service state: models and ollama's private key. Created by `setup.sh`. |
 
 ---
 
 ## Troubleshooting
 
 - **A model never responds; `ollama ps` / `/api/ps` stays empty while you
-  wait** → it's still loading, not "not working." Check `./scripts/logs.sh`
-  for `load_tensors: offloaded N/N layers to GPU` (weights are on the GPU) vs.
+  wait** → it's still loading, not "not working." Check
+  `./scripts/logs.sh ollama` for `load_tensors: offloaded N/N layers to GPU` (weights are on the GPU) vs.
   nothing after it for a long time (stuck in the post-load init phase — see
   the GPU backend note above).
 - **`dmesg` shows `Out of memory: Killed process ... (llama-server)`** → the
@@ -315,7 +326,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 - **Load reliably times out around `OLLAMA_LOAD_TIMEOUT`, GPU sits near-idle
   the whole time (`gpu_busy_percent` in low single digits), `llama-server` in
   uninterruptible sleep (`D` state)** → likely the ROCm/`comgr` JIT-compile
-  stall described above. Switch `ollama.container`'s `Image=` to the non
+  stall described above. Switch the quadlet's `Image=` to the non
   `-rocm` tag (Vulkan) and re-run `./scripts/setup.sh`.
 - **`podman network exists AI-network` fails in `setup.sh`** → create it:
   `podman network create AI-network`.

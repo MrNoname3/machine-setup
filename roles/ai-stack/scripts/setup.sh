@@ -1,37 +1,50 @@
 #!/usr/bin/env bash
 #
-# Install and start the Ollama server. Idempotent: safe to re-run.
+# Install and start the services in services/. Idempotent: safe to re-run.
 #
-# What it does:
+# What it does, per service:
 #   - preflight checks (rootless podman + user systemd + the AI-network)
-#   - enables user lingering (so the service runs without an active login and
-#     starts on boot) and the podman user socket
+#   - enables user lingering (so services run without an active login and start
+#     on boot) and the podman user socket
+#   - creates the host directories the quadlet's Volume= lines point at
 #   - renders the quadlet with this repo's absolute path and installs it into
 #     ~/.config/containers/systemd/
 #   - daemon-reload + (re)start, then reports status
+#
+# Adding a service means adding services/<name>/<name>.container. This script
+# reads the rest out of that file and needs no edit.
 #
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup.sh [--dry-run] [-h|--help]
+Usage: scripts/setup.sh [--dry-run] [service...] [-h|--help]
 
-Install and start Ollama as a rootless podman container managed by a systemd
-user quadlet. Reads ollama.env (copied from ollama.env.example on first run
-if missing) for per-machine tuning.
+Install and start services as rootless podman containers managed by systemd
+user quadlets. With no service named, does every service in services/.
+
+Each service reads services/<name>/<name>.env for per-machine tuning, copied
+from <name>.env.example on first run if missing.
 
 Options:
   --dry-run   Show what would be done, without changing anything.
   -h, --help  Show this help and exit.
+
+Examples:
+  scripts/setup.sh                 # all services
+  scripts/setup.sh ollama          # just one
+  scripts/setup.sh --dry-run       # preview everything
 EOF
 }
 
 DRY=0
+SERVICES=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --dry-run) DRY=1 ;;
-    *) printf 'Unknown argument: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+    -*) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+    *) SERVICES+=("$1") ;;
   esac
   shift
 done
@@ -39,15 +52,8 @@ done
 # Repo root = this script's parent directory (resolve symlinks with -P).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
-
-UNIT_NAME="ollama.container"
-SERVICE="ollama.service"
-QUADLET_SRC="$REPO_DIR/$UNIT_NAME"
+SERVICES_DIR="$REPO_DIR/services"
 QUADLET_DST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
-QUADLET_DST="$QUADLET_DST_DIR/$UNIT_NAME"
-ENV_FILE="$REPO_DIR/ollama.env"
-ENV_EXAMPLE="$REPO_DIR/ollama.env.example"
-DATA_DIR="$REPO_DIR/data"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m  %s\n' "$*" >&2; }
@@ -60,61 +66,91 @@ if [ "$DRY" -eq 1 ]; then say "Dry run — no changes will be made."; fi
 [ "$(id -u)" -ne 0 ] || die "Do not run as root — this is a rootless, user-scope setup."
 command -v podman    >/dev/null 2>&1 || die "'podman' not found in PATH."
 command -v systemctl >/dev/null 2>&1 || die "'systemctl' not found (user systemd is required)."
-[ -f "$QUADLET_SRC" ] || die "Quadlet template missing: $QUADLET_SRC"
+[ -d "$SERVICES_DIR" ] || die "No services directory: $SERVICES_DIR"
 podman network exists AI-network \
   || die "Podman network 'AI-network' does not exist. Create it first: podman network create AI-network"
 
-# 2) ollama.env (per-machine tuning, not secret) ------------------------------
-if [ ! -f "$ENV_FILE" ]; then
-  warn "ollama.env is missing — copying defaults from ollama.env.example."
-  run cp "$ENV_EXAMPLE" "$ENV_FILE"
+# No service named -> every directory under services/ that has a quadlet.
+if [ "${#SERVICES[@]}" -eq 0 ]; then
+  for d in "$SERVICES_DIR"/*/; do
+    name=$(basename "$d")
+    [ -f "$d/$name.container" ] && SERVICES+=("$name")
+  done
+  [ "${#SERVICES[@]}" -gt 0 ] || die "No services found in $SERVICES_DIR"
 fi
 
-# 3) Data dir (holds pulled models + ollama's runtime state) ------------------
-run mkdir -p "$DATA_DIR"
-
-# 4) Lingering (run without an active login; start on boot) ------------------
+# 2) Host-wide prerequisites, once ------------------------------------------
 if [ "$(loginctl show-user "$USER" --property=Linger --value 2>/dev/null || echo no)" != "yes" ]; then
   say "Enabling lingering for '$USER'…"
   run loginctl enable-linger "$USER" \
     || warn "Could not enable lingering. Run manually: sudo loginctl enable-linger $USER"
 fi
 
-# 5) Podman user socket -------------------------------------------------------
 run systemctl --user enable --now podman.socket \
   || warn "Could not enable podman.socket — check: systemctl --user status podman.socket"
 
-# 6) Render + install the quadlet --------------------------------------------
-say "Installing quadlet -> $QUADLET_DST"
-if [ "$DRY" -eq 1 ]; then
-  printf '\033[1;36m[dry-run]\033[0m render %s (__OLLAMA_DIR__=%s) -> %s\n' "$QUADLET_SRC" "$REPO_DIR" "$QUADLET_DST"
-else
-  mkdir -p "$QUADLET_DST_DIR"
-  sed "s#__OLLAMA_DIR__#${REPO_DIR}#g" "$QUADLET_SRC" > "$QUADLET_DST"
-fi
+# 3) Per service --------------------------------------------------------------
+for name in "${SERVICES[@]}"; do
+  SERVICE_DIR="$SERVICES_DIR/$name"
+  QUADLET_SRC="$SERVICE_DIR/$name.container"
+  QUADLET_DST="$QUADLET_DST_DIR/$name.container"
+  ENV_FILE="$SERVICE_DIR/$name.env"
+  ENV_EXAMPLE="$ENV_FILE.example"
 
-# 7) Reload systemd + (re)start ----------------------------------------------
+  [ -f "$QUADLET_SRC" ] || die "Quadlet template missing: $QUADLET_SRC"
+  echo
+  say "── $name ──"
+
+  # Per-machine tuning (not secret, gitignored because it is VRAM/RAM-dependent).
+  if [ -f "$ENV_EXAMPLE" ] && [ ! -f "$ENV_FILE" ]; then
+    warn "$name.env is missing — copying defaults from $name.env.example."
+    run cp "$ENV_EXAMPLE" "$ENV_FILE"
+  fi
+
+  # The host side of every Volume= line, so a new service's directories appear
+  # without this script knowing what they are called.
+  while IFS= read -r vol; do
+    run mkdir -p "$vol"
+  done < <(sed -n 's/^Volume=__SERVICE_DIR__\/\([^:]*\):.*/\1/p' "$QUADLET_SRC" \
+             | while read -r rel; do printf '%s/%s\n' "$SERVICE_DIR" "$rel"; done)
+
+  say "Installing quadlet -> $QUADLET_DST"
+  if [ "$DRY" -eq 1 ]; then
+    printf '\033[1;36m[dry-run]\033[0m render %s (__SERVICE_DIR__=%s) -> %s\n' \
+      "$QUADLET_SRC" "$SERVICE_DIR" "$QUADLET_DST"
+  else
+    mkdir -p "$QUADLET_DST_DIR"
+    sed "s#__SERVICE_DIR__#${SERVICE_DIR}#g" "$QUADLET_SRC" > "$QUADLET_DST"
+  fi
+done
+
+# 4) Reload systemd + (re)start ----------------------------------------------
 run systemctl --user daemon-reload
-say "Starting $SERVICE"
-run systemctl --user restart "$SERVICE"
 
-# 8) Verify --------------------------------------------------------------------
+for name in "${SERVICES[@]}"; do
+  say "Starting $name.service"
+  run systemctl --user restart "$name.service"
+done
+
 if [ "$DRY" -eq 1 ]; then
+  echo
   say "Dry run complete. Re-run without --dry-run to apply."
   exit 0
 fi
 
+# 5) Verify --------------------------------------------------------------------
 sleep 5
-if systemctl --user is-active --quiet "$SERVICE"; then
-  say "$SERVICE is active."
-else
-  warn "$SERVICE is not active. Status:"
-  systemctl --user --no-pager status "$SERVICE" || true
-  die "Server failed to start. Check the logs above."
-fi
+failed=0
+for name in "${SERVICES[@]}"; do
+  if systemctl --user is-active --quiet "$name.service"; then
+    say "$name.service is active."
+  else
+    warn "$name.service is not active. Status:"
+    systemctl --user --no-pager status "$name.service" || true
+    failed=1
+  fi
+done
+[ "$failed" -eq 0 ] || die "One or more services failed to start. Check the status above."
 
 echo
-say "Recent server log:"
-podman logs --tail 12 ollama 2>&1 || true
-echo
-say "Done. Verify with: curl -s http://127.0.0.1:11434/api/version"
+say "Done. Check what is listening with: scripts/status.sh"

@@ -1,51 +1,76 @@
 #!/usr/bin/env bash
 #
-# Stop and remove the Ollama server.
+# Stop and remove services installed by setup.sh.
 #
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/uninstall.sh [--purge] [-h|--help]
+Usage: scripts/uninstall.sh [--purge] [service...] [-h|--help]
 
-Stop and remove the Ollama server (service + quadlet + container).
+Stop and remove services (service + quadlet + container). With no service
+named, does every service in services/.
 
 Options:
-  --purge     Also delete data/ — every pulled model is lost (several GB
-              each; re-downloaded on next pull) along with ollama's state.
+  --purge     Also delete each service's state directories — pulled models and
+              downloaded backends are lost (gigabytes; re-downloaded on next
+              use). The <name>.env tuning file is kept.
   -h, --help  Show this help and exit.
+
+Examples:
+  scripts/uninstall.sh              # all services, keep their state
+  scripts/uninstall.sh localai      # just one
+  scripts/uninstall.sh --purge      # all, and delete their models too
 EOF
 }
 
 PURGE=0
+SERVICES=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --purge)   PURGE=1 ;;
-    *) printf 'Unknown argument: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+    -*) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+    *) SERVICES+=("$1") ;;
   esac
   shift
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
-SERVICE="ollama.service"
-QUADLET_DST="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/ollama.container"
+SERVICES_DIR="$REPO_DIR/services"
+QUADLET_DST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
 
-say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 
-say "Stopping $SERVICE…"
-systemctl --user stop "$SERVICE" 2>/dev/null || true
-
-say "Removing quadlet: $QUADLET_DST"
-rm -f "$QUADLET_DST"
-systemctl --user daemon-reload
-podman rm -f ollama 2>/dev/null || true
-
-if [ "$PURGE" -eq 1 ]; then
-  say "--purge: deleting data/ (every pulled model is lost)."
-  rm -rf "${REPO_DIR:?}/data"
-  mkdir -p "$REPO_DIR/data"
+if [ "${#SERVICES[@]}" -eq 0 ]; then
+  for d in "$SERVICES_DIR"/*/; do
+    name=$(basename "$d")
+    [ -f "$d/$name.container" ] && SERVICES+=("$name")
+  done
 fi
 
+for name in "${SERVICES[@]}"; do
+  say "Stopping $name.service…"
+  systemctl --user stop "$name.service" 2>/dev/null || true
+
+  say "Removing quadlet: $QUADLET_DST_DIR/$name.container"
+  rm -f "$QUADLET_DST_DIR/$name.container"
+  podman rm -f "$name" 2>/dev/null || true
+
+  if [ "$PURGE" -eq 1 ]; then
+    SERVICE_DIR="$SERVICES_DIR/$name"
+    # The same Volume= lines setup.sh creates, emptied rather than removed so a
+    # later setup.sh finds the layout it expects.
+    while IFS= read -r rel; do
+      dir="$SERVICE_DIR/$rel"
+      say "--purge: emptying $dir"
+      rm -rf "${dir:?}"
+      mkdir -p "$dir"
+      touch "$dir/.gitkeep"
+    done < <(sed -n 's/^Volume=__SERVICE_DIR__\/\([^:]*\):.*/\1/p' "$SERVICE_DIR/$name.container")
+  fi
+done
+
+systemctl --user daemon-reload
 say "Done."

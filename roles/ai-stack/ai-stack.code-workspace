@@ -8,10 +8,11 @@
     }
   ],
   "settings": {
-    // The quadlet unit is INI-like; the env template is KEY=value.
+    // Quadlet units are INI-like; the env templates are KEY=value.
     "files.associations": {
       "*.container": "ini",
-      "ollama.env*": "properties"
+      "*.env": "properties",
+      "*.env.example": "properties"
     },
     // Shell scripts here use 2-space indentation.
     "[shellscript]": {

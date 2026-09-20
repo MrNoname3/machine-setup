@@ -1,12 +1,16 @@
 # --- Machine-specific, not portable (not secret, but shouldn't be shared) ---
 
-# Per-machine VRAM/RAM tuning. Copy ollama.env.example -> ollama.env.
-ollama.env
+# Per-machine tuning. Copy <service>.env.example -> <service>.env.
+services/*/*.env
 
-# Pulled models + ollama's runtime state. Several GB per model and entirely
-# machine-specific — never commit. Keep the dir, drop its contents.
-/data/*
-!/data/.gitkeep
+# Service state: pulled models, backends extracted from OCI images, generated
+# keys, runtime data. Gigabytes, machine-specific, and ollama's data/ also
+# holds a private key. scripts/setup.sh creates these from the quadlet's
+# Volume= lines, so they need no placeholder file here.
+services/*/data/
+services/*/models/
+services/*/backends/
+services/*/configuration/
 
 # --- Local / tooling junk ---
 .claude/

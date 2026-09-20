@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
-# Show the server service + container status.
+# Show each service's systemd state, container and published ports.
 set -euo pipefail
-systemctl --user --no-pager status ollama.service || true
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SERVICES_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)/services"
+
+names=("$@")
+if [ "${#names[@]}" -eq 0 ]; then
+  for d in "$SERVICES_DIR"/*/; do
+    n=$(basename "$d")
+    [ -f "$d/$n.container" ] && names+=("$n")
+  done
+fi
+
+for n in "${names[@]}"; do
+  printf '\033[1;32m==>\033[0m %-10s %s\n' "$n" "$(systemctl --user is-active "$n.service" 2>/dev/null || echo unknown)"
+done
 echo
-podman ps --filter name=ollama --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+podman ps --filter label=ai-stack.service --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'

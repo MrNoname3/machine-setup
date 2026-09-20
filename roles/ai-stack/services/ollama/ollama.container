@@ -1,8 +1,8 @@
 # Podman Quadlet unit for the Ollama LLM server.
 #
-# NOTE: __OLLAMA_DIR__ is a placeholder. Do NOT copy this file directly into
-# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes the
-# repo's absolute path and installs the processed unit. See README.md.
+# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
+# service's absolute path and installs the processed unit. See README.md.
 
 [Unit]
 Description=Ollama LLM server
@@ -24,7 +24,10 @@ After=network-online.target podman.socket
 # known-good, an explicit "-rocm" tag may still be worth it; test both.
 Image=docker.io/ollama/ollama:0.34.0
 ContainerName=ollama
-EnvironmentFile=__OLLAMA_DIR__/ollama.env
+# What scripts/status.sh lists. Without it a container started by hand looks
+# the same as one this repo manages.
+Label=ai-stack.service=ollama
+EnvironmentFile=__SERVICE_DIR__/ollama.env
 
 # Joins the shared inter-container network so other services on this host can
 # reach the API at ollama.local:11434. Requires the network to already exist
@@ -35,7 +38,7 @@ NetworkAlias=ollama.local
 # this needs something in front of it.
 PublishPort=127.0.0.1:11434:11434
 
-Volume=__OLLAMA_DIR__/data:/root/.ollama:U,z
+Volume=__SERVICE_DIR__/data:/root/.ollama:U,z
 
 # GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
 # which also wants /dev/kfd.
