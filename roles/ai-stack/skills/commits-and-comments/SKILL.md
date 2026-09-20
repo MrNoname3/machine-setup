@@ -99,29 +99,48 @@ The check is the protection, not the intention.
 
 ## Nothing private in what you publish
 
-A commit is permanent, and the repo may be readable by more people than you
-assume — **check its visibility rather than guessing**, especially on a
-self-hosted forge where "it's on my own server" and "it's public" are both
-true at once.
+**Ask where this repo ends up, not only what it is today.** A repo can be
+unreachable from the internet and still be republished wholesale by a mirror,
+and a mirror carries the history — so a name you stop writing now is still in
+the commits that already carried it.
 
 ```bash
-{ git log @{u}..HEAD --format=%B; git diff @{u}..HEAD; } | grep -nEi \
+git remote -v          # every place this pushes
+```
+
+A forge can also mirror server-side, which is invisible here: check its
+settings when the answer matters.
+
+Then read the range you are about to publish:
+
+```bash
+range() { git log @{u}..HEAD --format=%B; git diff @{u}..HEAD; }
+
+range | grep -nEi \
   -e '://[^/[:space:]]+:[^/[:space:]]+@' \
   -e 'BEGIN [A-Z ]*PRIVATE KEY' \
   -e '(token|password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*[A-Za-z0-9]' \
-  -e '/home/[a-z]+|/Users/[a-z]+' \
-  -e '<this repo: hostnames, accounts, internal names>'
+  -e '/home/[a-z]+|/Users/[a-z]+'
+
+range | grep -nFf ~/.config/private-names    # your own names — see below
 ```
 
-The last pattern is the one that matters and the one no generic list can
-supply: the names of the infrastructure this repo talks to — the host a forge
-or service runs on, an internal DNS name, an account. Keep that list in the
-repo so the check means the same thing for everyone, and quote a host as
-`$GITEA_HOST` or `<your-forge>` in prose rather than spelling it out.
+**The hostnames of your own infrastructure are what no generic pattern can
+cover, and what is worth the most care.** A hostname is not just a name:
+resolving it yields an address, so publishing the name of a private server can
+expose the network it sits on even when the service is unreachable from
+outside. A dynamic-DNS record is built to carry a public address — one that
+resolves to a LAN address today is a current setting, not a guarantee.
 
-Absolute home paths leak a username: write `~/…` or a relative path. Expect
-false positives — an `@` in ordinary prose reads as an email — so read the
-hits, do not count them.
+Keep those names in a file **outside version control** — a list committed to
+the repo publishes exactly what it is meant to protect, and the mirror carries
+it. One name per line, and nothing else: `grep -F` takes every line literally,
+so a `#` comment would match every Markdown heading and a blank line would
+match everything.
+
+In prose write `$GITEA_HOST`, `<your-forge>` or simply "the forge". Absolute
+home paths leak a username: write `~/…`. Expect false positives — an `@` in
+ordinary prose reads as an email — so read the hits rather than counting them.
 
 ## Before pushing
 
