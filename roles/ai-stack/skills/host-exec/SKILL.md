@@ -10,7 +10,7 @@ host-exec --check              # where am I, and does a way out exist
 host-exec <command> [args...]  # run it on the host — or directly, if native
 ```
 
-Call it by its full path, `~/.claude/skills/host/host-exec`, which always
+Call it by its full path, `~/.claude/skills/host-exec/host-exec`, which always
 works. The bare name is symlinked into `~/.local/bin`, but that needs the
 directory on PATH, and opencode's sandboxing rule refuses a bare name outside
 this skill's own repository.

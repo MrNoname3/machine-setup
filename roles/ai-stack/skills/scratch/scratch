@@ -48,7 +48,7 @@ EOF
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-HOST_EXEC="$SCRIPT_DIR/../host/host-exec"
+HOST_EXEC="$SCRIPT_DIR/../host-exec/host-exec"
 IMAGE="${SCRATCH_IMAGE:-docker.io/library/ubuntu:24.04}"
 LABEL="ai-stack.scratch"
 # Deliberately $HOME, not $XDG_CACHE_HOME: a flatpak sandbox redirects the

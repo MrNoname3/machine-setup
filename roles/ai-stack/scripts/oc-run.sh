@@ -51,7 +51,7 @@ TRIES="${OC_TRIES:-6}"
 INIT_S="${OC_INIT_S:-40}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-HOST_EXEC="$SCRIPT_DIR/../skills/host/host-exec"
+HOST_EXEC="$SCRIPT_DIR/../skills/host-exec/host-exec"
 
 # opencode must run on the host: inside a flatpak sandbox $XDG_CONFIG_HOME is
 # redirected, so it reads a different config and reports the model as
