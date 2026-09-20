@@ -100,9 +100,9 @@ The check is the protection, not the intention.
 ## Nothing private in what you publish
 
 **Ask where this repo ends up, not only what it is today.** A repo can be
-unreachable from the internet and still be republished wholesale by a mirror,
-and a mirror carries the history — so a name you stop writing now is still in
-the commits that already carried it.
+unreachable from the internet and still be republished whole by a mirror, and a
+mirror carries the history — so "is this public" is the wrong question, and a
+name you stop writing now stays in the commits that already carried it.
 
 ```bash
 git remote -v          # every place this pushes
@@ -116,29 +116,37 @@ Then read the range you are about to publish:
 ```bash
 range() { git log @{u}..HEAD --format=%B; git diff @{u}..HEAD; }
 
+# The forges this repo talks to that are not public ones — that is, your own.
+# Read out of the remotes, so there is nothing to store or keep in sync.
+private_hosts() {
+  git remote -v | awk '{print $2}' |
+    sed -E 's#^[a-z+]+://##; s#^[^@]+@##; s#[:/].*##' | sort -u |
+    grep -vixE 'github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|git\.sr\.ht|gitee\.com' |
+    grep . | sed -E 'p; s#^[^.]+\.##' | sort -u    # the host, and the domain under it
+}
+
 range | grep -nEi \
   -e '://[^/[:space:]]+:[^/[:space:]]+@' \
   -e 'BEGIN [A-Z ]*PRIVATE KEY' \
   -e '(token|password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*[A-Za-z0-9]' \
   -e '/home/[a-z]+|/Users/[a-z]+'
 
-range | grep -nFf ~/.config/private-names    # your own names — see below
+range | grep -nFf <(private_hosts)
 ```
 
-**The hostnames of your own infrastructure are what no generic pattern can
-cover, and what is worth the most care.** A hostname is not just a name:
-resolving it yields an address, so publishing the name of a private server can
-expose the network it sits on even when the service is unreachable from
-outside. A dynamic-DNS record is built to carry a public address — one that
-resolves to a LAN address today is a current setting, not a guarantee.
+**A private forge's hostname deserves more care than a generic secret.**
+Resolving a name yields an address, so publishing the name of an internal
+server can expose the network it sits on even when the service itself is
+unreachable from outside — and a dynamic-DNS record pointing at a LAN address
+today is a setting, not a property of the name.
 
-Keep those names in a file **outside version control** — a list committed to
-the repo publishes exactly what it is meant to protect, and the mirror carries
-it. One name per line, and nothing else: `grep -F` takes every line literally,
-so a `#` comment would match every Markdown heading and a blank line would
-match everything.
+Reading those names out of the remotes means nothing to store and nothing to
+keep in sync between machines, and on a repo whose only remote is a public
+forge it yields no patterns and stays quiet. Its limit is that it knows only
+the hosts git knows: another private name the repo happens to mention — an
+internal service, a VPN endpoint — you add to that grep yourself.
 
-In prose write `$GITEA_HOST`, `<your-forge>` or simply "the forge". Absolute
+In prose write `$GITEA_HOST`, `<your-forge>`, or simply "the forge". Absolute
 home paths leak a username: write `~/…`. Expect false positives — an `@` in
 ordinary prose reads as an email — so read the hits rather than counting them.
 
