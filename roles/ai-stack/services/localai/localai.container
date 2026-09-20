@@ -1,0 +1,61 @@
+# Podman Quadlet unit for LocalAI, serving speech-to-text and text-to-speech.
+#
+# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
+# service's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=LocalAI speech server (STT + TTS)
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# Pinned to a version (not :latest) so Renovate can propose updates via a PR;
+# apply a bump with `git pull && ./scripts/setup.sh`.
+#
+# The "-gpu-vulkan" variant, matching ollama's backend choice on this host: the
+# image bakes its acceleration into /run/localai/capability, and that string
+# decides which variant of a backend gets pulled. With "vulkan" the whisper
+# backend comes down as gpu-vulkan-whisper and runs on the GPU. A rocm image
+# would instead pull the ROCm backends, which on this card cost ~20GB per
+# backend and run slower than the CPU build.
+Image=docker.io/localai/localai:v4.10.0-gpu-vulkan
+ContainerName=localai
+# What scripts/status.sh lists. Without it a container started by hand looks
+# the same as one this repo manages.
+Label=ai-stack.service=localai
+EnvironmentFile=__SERVICE_DIR__/localai.env
+
+# Joins the shared inter-container network so other services on this host can
+# reach the API at localai.local:8080. Requires the network to already exist
+# (podman network create AI-network) — see README "Prerequisites".
+Network=AI-network
+NetworkAlias=localai.local
+# Loopback-only: the API has no authentication (see SECURITY.md). Widening
+# this needs something in front of it.
+PublishPort=127.0.0.1:8080:8080
+
+# These four paths are fixed inside the container; LocalAI does not look
+# elsewhere. /backends holds engines extracted from the OCI images it pulls at
+# runtime, so it has to outlive the container or every restart re-downloads.
+Volume=__SERVICE_DIR__/models:/models
+Volume=__SERVICE_DIR__/backends:/backends
+Volume=__SERVICE_DIR__/configuration:/configuration
+Volume=__SERVICE_DIR__/data:/data
+
+# GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
+# which also wants /dev/kfd.
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+# Needed on SELinux systems so the container may access the mounted GPU device
+# and volumes. Relabelling the mounts with :z would write new labels onto
+# gigabytes of downloaded models instead.
+SecurityLabelDisable=true
+
+[Service]
+Restart=on-failure
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

@@ -1,14 +1,23 @@
 # ai-stack
 
 Self-hosted AI services, each a rootless **Podman** container managed by a
-**systemd** user *quadlet* so it survives reboots and starts on its own. The
-first service here is **[Ollama](https://ollama.com)** (local LLM server,
-GPU-accelerated); each lives in its own directory under `services/`.
+**systemd** user *quadlet* so it survives reboots and starts on its own.
+
+| Service | Serves | Port |
+|---------|--------|------|
+| **[ollama](https://ollama.com)** | Local LLM inference | `127.0.0.1:11434` |
+| **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `127.0.0.1:8080` |
+
+Both use the GPU through **Vulkan** rather than ROCm — see [GPU backend](#gpu-backend-vulkan-not-rocm).
+
+---
+
+## Layout
 
 ```
 services/<name>/<name>.container     quadlet template — this is what defines a service
 services/<name>/<name>.env.example   per-machine tuning template
-services/<name>/{data,…}/            state; created by setup.sh, gitignored
+services/<name>/{data,models,…}/     state; created by setup.sh, gitignored
 
 scripts/                             lifecycle + agent tooling, service-agnostic
 skills/  rules/  opencode/           agent configuration, not tied to a service
@@ -20,21 +29,9 @@ they take from its `Volume=` lines — so none of them needs an edit.
 
 ---
 
-## How it works
-
-| Piece | Role |
-|-------|------|
-| `ollama/ollama` container | Serves the Ollama API on `127.0.0.1:11434`; pulls, loads, and unloads models on demand. |
-| `services/ollama/ollama.env.example` → `ollama.env` | Per-machine tuning (max loaded models, parallelism, load timeout, context length). **Not secret** — gitignored because it's VRAM/RAM-dependent, not portable. |
-| `services/ollama/data/` | Pulled models + ollama's runtime state, including a generated private key. Several GB per model, machine-specific — gitignored, created by `setup.sh`. |
-| `services/ollama/ollama.container` | Quadlet unit template; `scripts/setup.sh` installs it. |
-| systemd user service + lingering | Auto-start on boot, restart on failure, no login needed. |
-
----
-
 ## Prerequisites
 
-- Rootless **Podman ≥ 4.4** (developed on 5.8.4).
+- Rootless **Podman ≥ 4.4** (developed on 5.8.7).
 - A **systemd** user session (`systemctl --user` works).
 - Permission to enable **lingering** (`loginctl enable-linger <user>`; may need sudo).
 - A GPU with the right host driver and a `/dev/dri` render node for the
@@ -43,9 +40,9 @@ they take from its `Volume=` lines — so none of them needs an edit.
   quadlet and it runs on CPU.
 - An existing Podman network named `AI-network`
   (`podman network create AI-network`) that other containers on this host also
-  join, so they can reach Ollama at `ollama.local:11434`. Not using that
-  setup? Replace `Network=`/`NetworkAlias=` in the quadlet with
-  whatever fits (e.g. `Network=host`, or drop both for Podman's default
+  join, so they can reach the services at `ollama.local:11434` and
+  `localai.local:8080`. Not using that setup? Replace `Network=`/`NetworkAlias=`
+  with whatever fits (e.g. `Network=host`, or drop both for Podman's default
   network).
 
 ---
@@ -56,51 +53,59 @@ they take from its `Volume=` lines — so none of them needs an edit.
 git clone <this-repo> ai-stack
 cd ai-stack
 
-# Install + start (idempotent — safe to re-run; add --dry-run to preview).
+# Install + start everything (idempotent — safe to re-run; --dry-run previews).
 # Copies each <name>.env.example to <name>.env on first run; the defaults are
 # fine to start with, and tuned per machine afterwards.
 ./scripts/setup.sh
 ```
 
 ```bash
-curl -s http://127.0.0.1:11434/api/version
+curl -s http://127.0.0.1:11434/api/version   # ollama
+curl -s http://127.0.0.1:8080/v1/models      # LocalAI
 ```
+
+One service at a time: `./scripts/setup.sh ollama`.
 
 ---
 
 ## GPU backend: Vulkan, not ROCm
 
-The quadlet pins the **plain** image (`docker.io/ollama/ollama:X.Y.Z`),
-not the `-rocm` variant — on purpose. The plain image ships a Vulkan backend
-(Mesa RADV) alongside ROCm/CUDA and auto-detects whichever applies.
+Both quadlets pin a **Vulkan** image, not a `-rocm` one, on purpose.
 
 The hard-won reason: on this host's AMD RDNA4 card (`gfx1201`, RX 9070 XT),
 the ROCm/HIP path reliably stalled loading larger models in the ~13-14GB
-class (`gpt-oss:20b` among them) — tensors would finish offloading to the GPU, then it would
-sit for 15+ minutes with the GPU basically idle (~5% busy) before ollama's own
-load timeout gave up. `dmesg` showed the kernel OOM-killer stepping in on one
-attempt; on others it just never finished. The suspected mechanism:
-`libamd_comgr` JIT-compiling GPU kernels for this still-fairly-new
-architecture, competing for RAM against everything else on a machine with
-only ~15GB system RAM. Neither a fresh model re-download, the latest ollama
-version, nor a smaller context/parallelism setting changed the outcome.
-Switching the image to Vulkan fixed it outright — same models load in
-20–35 seconds, at the same generation speed once loaded.
+class (`gpt-oss:20b` among them) — tensors would finish offloading to the GPU,
+then it would sit for 15+ minutes with the GPU basically idle (~5% busy) before
+ollama's own load timeout gave up. `dmesg` showed the kernel OOM-killer
+stepping in on one attempt; on others it just never finished. The suspected
+mechanism: `libamd_comgr` JIT-compiling GPU kernels for this still-fairly-new
+architecture, competing for RAM against everything else. Neither a fresh model
+re-download, the latest ollama version, nor a smaller context/parallelism
+setting changed the outcome. Switching to Vulkan fixed it outright — same
+models load in 20–35 seconds, at the same generation speed once loaded.
 
-If you're on different/older GPU hardware where ROCm is known-good, the
-`-rocm` tag may still be the better (or only) choice — test both and see
-which one actually finishes loading your models.
+For LocalAI the image variant decides more than speed. The image bakes its
+acceleration into `/run/localai/capability`, and that string picks which
+variant of each backend gets pulled: with `vulkan` the whisper backend arrives
+as `gpu-vulkan-whisper` (488MB, runs on the GPU). The ROCm equivalent of a
+speech backend is 20GB and, for an 82M-parameter TTS model, slower than the CPU
+build — GPU dispatch overhead outweighs the work.
+
+If you're on different/older GPU hardware where ROCm is known-good, a `-rocm`
+tag may still be the better (or only) choice — test both.
 
 ---
 
-## Per-machine tuning
+## ollama — local LLM server
 
-The machine-specific knobs live in **`services/ollama/ollama.env`** (gitignored, not secret),
-so the same repo can drive a laptop with a small GPU and a desktop with a big
-one using different settings. Edit it, then `./scripts/setup.sh ollama` to restart
-with the new values.
+### Per-machine tuning
 
-| `ollama.env` variable | Meaning | Too high costs you |
+The machine-specific knobs live in **`services/ollama/ollama.env`** (gitignored,
+not secret), so the same repo can drive a laptop with a small GPU and a desktop
+with a big one. Edit it, then `./scripts/setup.sh ollama` to restart with the
+new values.
+
+| Variable | Meaning | Too high costs you |
 |---|---|---|
 | `OLLAMA_MAX_LOADED_MODELS` | how many models stay resident at once | VRAM pressure, evictions |
 | `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
@@ -123,51 +128,14 @@ Check `./scripts/logs.sh ollama` for `offloaded N/M layers` and `kv_cache: size`
 after a load rather than estimating — a partial offload is the signal that the
 context is too big for that model on this card.
 
-Suggested profiles (see `ollama.env.example` for the full comment):
+A model whose weights alone exceed your VRAM **and** system RAM combined won't
+load in any reasonable time no matter how these are tuned.
 
-```ini
-# 8GB VRAM / tight RAM
-OLLAMA_MAX_LOADED_MODELS=1   OLLAMA_NUM_PARALLEL=1
-# 16GB VRAM (this host)
-OLLAMA_MAX_LOADED_MODELS=2   OLLAMA_NUM_PARALLEL=1
-# 24GB+ VRAM, ample RAM
-OLLAMA_MAX_LOADED_MODELS=3   OLLAMA_NUM_PARALLEL=2
-```
-
-A model whose weights alone exceed your VRAM **and** system RAM combined
-won't load in any reasonable time no matter how these are tuned — check
-`ollama.env.example`'s comments and the model's file size (`ollama list` /
-`/api/tags`) before assuming a stuck load is a config problem.
-
----
-
-## Operating it
+### Managing models
 
 ```bash
-./scripts/status.sh          # every service: systemd state, container, ports
-./scripts/logs.sh ollama     # follow one service's logs (optional tail count)
-systemctl --user restart ollama.service
-git pull && ./scripts/setup.sh   # apply an image version bump (Renovate PR) + restart
-./scripts/uninstall.sh       # stop + remove, keeping models
-./scripts/uninstall.sh --purge   # also empty each service's state directories
-```
-
----
-
-## Managing models
-
-```bash
-# Pull
 curl -s http://127.0.0.1:11434/api/pull -d '{"model":"llama3.2:3b","stream":false}'
-
-# List what's pulled
 curl -s http://127.0.0.1:11434/api/tags
-
-# Run a quick prompt
-curl -s http://127.0.0.1:11434/api/generate \
-  -d '{"model":"llama3.2:3b","prompt":"Say OK","stream":false}'
-
-# Delete
 curl -s -X DELETE http://127.0.0.1:11434/api/delete -d '{"model":"llama3.2:3b"}'
 ```
 
@@ -175,11 +143,106 @@ Or interactively: `podman exec -it ollama ollama <pull|list|run|rm> ...`.
 
 ---
 
-## Reboot / machine-off behavior
+## LocalAI — speech-to-text and text-to-speech
 
-`setup.sh` enables user **lingering** and installs the quadlet with
-`WantedBy=default.target`, so Ollama starts automatically at boot — no login
-needed. Turning the machine off is safe; it just comes back up with it.
+An OpenAI-compatible speech server: `POST /v1/audio/speech` turns text into a
+WAV, `POST /v1/audio/transcriptions` turns audio into text. The same endpoints
+serve ad-hoc use from a shell and a Home Assistant voice pipeline.
+
+```bash
+curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
+  -d '{"model":"kokoros","voice":"af_heart","input":"Anything here."}' -o out.wav
+
+curl http://127.0.0.1:8080/v1/audio/transcriptions \
+  -F file=@out.wav -F model=whisper-large-q5_0
+```
+
+### Why it is configured down to almost nothing
+
+LocalAI ships a web UI, a ~1800-entry model store, an agent pool, an MCP server
+and an assistants API. This host wants two endpoints, so
+`services/localai/localai.env` switches the rest off. Inference is unaffected;
+an idle server holds tens of megabytes of RAM and no VRAM.
+
+It could serve LLMs too — the `llama-cpp` backend measured *faster* than ollama
+on this card. It does not, for two reasons. Ollama's GGUF blobs are not
+portable (ollama writes `general.architecture=gptoss`, upstream llama.cpp
+expects `gpt-oss`, and refuses the file), so every model would need
+re-downloading. And with an LLM resident, one server serving all three roles
+needs every backend loaded at once — 15.5GB of this card's 16.3GB, leaving
+nothing. Split across two services, speech only takes VRAM while it is working
+and the watchdog releases it afterwards.
+
+### Backends are separate images, pulled on demand
+
+The core is a small Go router with no inference code; each engine is a separate
+OCI image it downloads and extracts into `services/localai/backends/`, then runs
+as a child process over gRPC. Only what you install is ever fetched.
+
+| Installed here | Size | Runs on |
+|---|---|---|
+| `vulkan-whisper` | 488 MB | GPU |
+| `cpu-kokoros` | 71 MB | CPU |
+
+`kokoros` is the Rust/ONNX build of Kokoro. The PyTorch build of the same model
+is 1.4GB and needs 1.1GB of RAM to hold its runtime, against 71MB and 493MB —
+for output that is indistinguishable by ear, at the same pacing. It is about
+twice as slow once warm and about twice as fast to start, which favours it here
+because the watchdog unloads an idle backend anyway.
+
+### Managing speech models
+
+The CLI reaches the gallery even though the HTTP gallery endpoint is off:
+
+```bash
+podman exec localai /local-ai backends list
+podman exec localai /local-ai backends install localai@<backend>
+podman exec localai /local-ai models install localai@<model>
+systemctl --user restart localai.service   # picks up models added while running
+```
+
+A model is a small YAML in `services/localai/models/` naming a backend and a
+weights file, so one can also be written by hand.
+
+Two things to expect from the gallery: it installs OCI backends **without
+signature verification** and says so, and some entries carry stale download
+URLs — a 404 during `models install` usually means the upstream file was
+renamed, not that anything here is broken.
+
+### Choosing a whisper size
+
+`whisper-large-q5_0` costs ~1.6GB of VRAM while loaded and transcribes at
+roughly 9× real time. On a 16GB card shared with a resident LLM, `medium` or
+`small` is the better trade — accuracy per gigabyte matters more than the
+headline model when something else wants the same memory.
+
+### Binding and authentication
+
+LocalAI refuses to start when it binds a wildcard address with no
+authentication, which it does inside the container. `localai.env` sets
+`LOCALAI_ALLOW_INSECURE_PUBLIC_BIND=true` because the quadlet publishes the
+port on `127.0.0.1` only — the same exposure ollama has here. Serving anything
+wider means real authentication instead of that line; see
+[SECURITY.md](SECURITY.md).
+
+---
+
+## Operating it
+
+```bash
+./scripts/status.sh              # every service: systemd state, container, ports
+./scripts/logs.sh localai        # follow one service's logs (optional tail count)
+systemctl --user restart ollama.service
+
+git pull && ./scripts/setup.sh   # apply an image version bump (Renovate PR) + restart
+./scripts/uninstall.sh           # stop + remove, keeping models and backends
+./scripts/uninstall.sh --purge   # also empty each service's state directories
+./scripts/uninstall.sh localai   # one service only
+```
+
+`setup.sh` enables user **lingering** and installs quadlets with
+`WantedBy=default.target`, so services start automatically at boot — no login
+needed.
 
 ---
 
@@ -195,10 +258,12 @@ discover skills in `~/.claude/skills/`, so one copy serves both:
 Symlinks, not copies — `git pull` is the whole update procedure.
 
 | Skill | What it does |
-|---|---|
+|-------|--------------|
 | `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, CI runs and logs, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
 | `host-exec` | Answer "am I in a sandbox?" and run commands on the real host when the answer is yes. A containerised shell makes an installed program look missing and a running service look stopped; `host-exec --check` settles it instead of letting an agent guess. Reports `native` plainly on a bare machine and passes commands straight through, so it never invents a sandbox that isn't there. |
 | `scratch` | Keep installs off the host. `scratch install` / `scratch run` put packages and experiments in a throwaway podman box that mounts the current directory at `/work`; `scratch venv` covers Python-only needs; `scratch list` / `scratch rm` make cleanup possible. Deliberately not distrobox: that mounts the real `$HOME`, which is what we are protecting. |
+| `commits-and-comments` | Where each kind of prose belongs in a change, and the pass to run before pushing — including the scan that keeps a private forge's hostname, a token or a home path out of what gets published. |
+| `audit-findings` | How to work through a review or static-analyser list: confirm each finding against the code before fixing it, and prove a fix by making the test fail without it. |
 
 Call skill helpers by their full path — `~/.claude/skills/<name>/<helper>`. The
 bare name needs `~/.local/bin` on PATH, which several shells here do not have,
@@ -217,10 +282,12 @@ tools read globally:
 
 It writes `~/.claude/CLAUDE.md` (Claude Code) and `~/.config/opencode/AGENTS.md`
 (opencode), touching only the text between its own markers, and refuses to run
-inside a flatpak sandbox where the second path is redirected. A skill's
-description alone is not reliable enough for the local model — measured today:
-it ignored the `scratch` skill until the rule was in place, then reached for it
-first thing.
+inside a flatpak sandbox where the second path is redirected.
+
+A rule reaches the local model reliably; a skill's description alone does not.
+It reached for `scratch` only once the rule was in place, and it still writes
+commit messages without opening `commits-and-comments` unless the skill is
+named in the prompt.
 
 ---
 
@@ -271,9 +338,10 @@ ollama-over-`@ai-sdk/openai-compatible` path
 [#25352](https://github.com/anomalyco/opencode/issues/25352)), with no upstream
 fix. The one concrete root cause anyone has published is
 [#21903](https://github.com/anomalyco/opencode/issues/21903): opencode's schema
-accepts only `reasoning_text` / `reasoning_opaque`, so Ollama's generic
-`reasoning` field fails validation silently — which would explain why a
-reasoning model like `gpt-oss` is affected.
+accepts only `reasoning_text` / `reasoning_opaque`, so the generic `reasoning`
+field fails validation silently — which would explain why a reasoning model
+like `gpt-oss` is affected. Both servers in this stack emit that same generic
+field, so switching LLM server would not sidestep it.
 
 There is no setting that fixes it. Retrying does, so `scripts/oc-run.sh` runs a
 task and retries past the stall:
@@ -298,7 +366,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
@@ -307,7 +375,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
 | `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
-| `services/*/{data,…}/` | ❌ gitignored | Service state: models and ollama's private key. Created by `setup.sh`. |
+| `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
 
 ---
 
@@ -315,19 +383,24 @@ upstream fixes it, drop the file and call `opencode run` directly.
 
 - **A model never responds; `ollama ps` / `/api/ps` stays empty while you
   wait** → it's still loading, not "not working." Check
-  `./scripts/logs.sh ollama` for `load_tensors: offloaded N/N layers to GPU` (weights are on the GPU) vs.
-  nothing after it for a long time (stuck in the post-load init phase — see
-  the GPU backend note above).
+  `./scripts/logs.sh ollama` for `load_tensors: offloaded N/N layers to GPU`
+  (weights are on the GPU) vs. nothing after it for a long time (stuck in the
+  post-load init phase — see the GPU backend note above).
 - **`dmesg` shows `Out of memory: Killed process ... (llama-server)`** → the
   model's memory footprint exceeded what the host had free at that moment.
-  Free up RAM (close other heavy apps), lower `OLLAMA_MAX_LOADED_MODELS`
-  /`OLLAMA_NUM_PARALLEL`, or accept that this model doesn't reliably fit this
-  machine.
+  Free up RAM, lower `OLLAMA_MAX_LOADED_MODELS`/`OLLAMA_NUM_PARALLEL`, or
+  accept that this model doesn't reliably fit this machine.
 - **Load reliably times out around `OLLAMA_LOAD_TIMEOUT`, GPU sits near-idle
   the whole time (`gpu_busy_percent` in low single digits), `llama-server` in
   uninterruptible sleep (`D` state)** → likely the ROCm/`comgr` JIT-compile
-  stall described above. Switch the quadlet's `Image=` to the non
-  `-rocm` tag (Vulkan) and re-run `./scripts/setup.sh`.
+  stall described above. Switch the quadlet's `Image=` to the non `-rocm` tag
+  and re-run `./scripts/setup.sh`.
+- **`localai.service` exits immediately with `refusing to start: API bound to
+  public address`** → `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND` is missing from
+  `services/localai/localai.env`. See the binding note above.
+- **A stray file in `services/localai/models/` shows up in `/v1/models`** →
+  LocalAI treats that directory as its model registry, so it has no placeholder
+  file; `setup.sh` creates the directory instead.
 - **`podman network exists AI-network` fails in `setup.sh`** → create it:
   `podman network create AI-network`.
 - **Commands not found from inside a sandboxed shell** (e.g. a Flatpak'd
