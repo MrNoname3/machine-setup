@@ -1,6 +1,6 @@
 ---
 name: commits-and-comments
-description: Where each kind of prose belongs in a code change, and the pass to run before pushing. Read it before writing a code comment or docstring, before writing a commit message, and before any push or merge. A comment says what the code does and why the tricky part is that way; the story of the change — what was wrong, what was tried, what was measured, what you could not test — belongs in the commit message or the reply, never in the code. Covers what a commit message must not carry, how long a comment should be, the attribution trailer that slips in by reflex, and the check that catches all of it while the history is still local.
+description: Where each kind of prose belongs in a code change, and the pass to run before pushing. Read it before writing a code comment or docstring, before writing a commit message, and before any push or merge. A comment says what the code does and why the tricky part is that way; the story of the change — what was wrong, what was tried, what was measured, what you could not test — belongs in the commit message or the reply, never in the code. Covers what a commit message must not carry, how long a comment should be, the attribution trailer that slips in by reflex, keeping secrets, hostnames and home paths out of what you publish, and the pre-push pass that catches all of it while the history is still local.
 ---
 
 # Where the prose goes
@@ -97,6 +97,32 @@ git log -1 --format=%B | grep -i co-authored
 
 The check is the protection, not the intention.
 
+## Nothing private in what you publish
+
+A commit is permanent, and the repo may be readable by more people than you
+assume — **check its visibility rather than guessing**, especially on a
+self-hosted forge where "it's on my own server" and "it's public" are both
+true at once.
+
+```bash
+{ git log @{u}..HEAD --format=%B; git diff @{u}..HEAD; } | grep -nEi \
+  -e '://[^/[:space:]]+:[^/[:space:]]+@' \
+  -e 'BEGIN [A-Z ]*PRIVATE KEY' \
+  -e '(token|password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*[A-Za-z0-9]' \
+  -e '/home/[a-z]+|/Users/[a-z]+' \
+  -e '<this repo: hostnames, accounts, internal names>'
+```
+
+The last pattern is the one that matters and the one no generic list can
+supply: the names of the infrastructure this repo talks to — the host a forge
+or service runs on, an internal DNS name, an account. Keep that list in the
+repo so the check means the same thing for everyone, and quote a host as
+`$GITEA_HOST` or `<your-forge>` in prose rather than spelling it out.
+
+Absolute home paths leak a username: write `~/…` or a relative path. Expect
+false positives — an `@` in ordinary prose reads as an email — so read the
+hits, do not count them.
+
 ## Before pushing
 
 Run this while the history is still local and cheap to amend.
@@ -106,6 +132,8 @@ git log @{u}..HEAD --format='=== %h ===%n%B'   # every message you are about to 
 git diff @{u}..HEAD | grep -E '^\+' | grep -E '#|//|"""|/\*'   # every comment the diff adds
 git log @{u}..HEAD --format=%B | grep -i co-authored           # trailers
 ```
+
+…and the privacy scan above, which reads the same range.
 
 On a branch with no upstream yet, name the base instead of `@{u}`.
 
