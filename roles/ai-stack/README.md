@@ -163,7 +163,16 @@ mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
 has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
 the defaults; `LOCALAI_API_KEY` is sent as a bearer token when set.
 
-The endpoints underneath, for anything the wrapper does not cover:
+`scripts/stt.sh` is the other direction. One file prints its transcript alone;
+several print a name and a tab first, so the output stays greppable:
+
+```bash
+./scripts/stt.sh recording.mp3
+./scripts/stt.sh -g en audio/*.mp3        # -g gives the model a language hint
+./scripts/stt.sh -j clip.wav > clip.json  # full response: segments and timings
+```
+
+The endpoints underneath, for anything the wrappers do not cover:
 
 ```bash
 curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
@@ -385,7 +394,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / tts, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / tts / stt, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
