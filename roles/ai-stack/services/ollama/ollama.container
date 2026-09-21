@@ -17,11 +17,9 @@ After=network-online.target podman.socket
 #
 # Plain (non "-rocm") image, on purpose: it ships a Vulkan backend (Mesa RADV)
 # alongside ROCm/CUDA, auto-detected at startup. On this host's AMD RDNA4 card
-# (gfx1201) the ROCm/HIP path reliably stalled past any sane load timeout on
-# larger MoE models — comgr JIT-compiling GPU kernels under memory pressure,
-# GPU sitting near-idle the whole time. Switching to Vulkan fixed it outright,
-# same speed once loaded. If you're on a different/older GPU where ROCm is
-# known-good, an explicit "-rocm" tag may still be worth it; test both.
+# (gfx1201) Vulkan generates about 16% faster than the ROCm build and holds
+# half the host RAM while resident. The "-rocm" tag works here too, so on other
+# hardware it may well win — see README "GPU backend" and measure.
 Image=docker.io/ollama/ollama:0.34.0
 ContainerName=ollama
 # What scripts/status.sh lists. Without it a container started by hand looks

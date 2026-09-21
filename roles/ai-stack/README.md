@@ -72,17 +72,30 @@ One service at a time: `./scripts/setup.sh ollama`.
 
 Both quadlets pin a **Vulkan** image, not a `-rocm` one, on purpose.
 
-The hard-won reason: on this host's AMD RDNA4 card (`gfx1201`, RX 9070 XT),
-the ROCm/HIP path reliably stalled loading larger models in the ~13-14GB
-class (`gpt-oss:20b` among them) — tensors would finish offloading to the GPU,
-then it would sit for 15+ minutes with the GPU basically idle (~5% busy) before
-ollama's own load timeout gave up. `dmesg` showed the kernel OOM-killer
-stepping in on one attempt; on others it just never finished. The suspected
-mechanism: `libamd_comgr` JIT-compiling GPU kernels for this still-fairly-new
-architecture, competing for RAM against everything else. Neither a fresh model
-re-download, the latest ollama version, nor a smaller context/parallelism
-setting changed the outcome. Switching to Vulkan fixed it outright — same
-models load in 20–35 seconds, at the same generation speed once loaded.
+On this host's AMD RDNA4 card (`gfx1201`, RX 9070 XT), serving `gpt-oss:20b`
+at a 65536 context, Vulkan is the faster and lighter of the two:
+
+| | Vulkan | ROCm |
+|---|---|---|
+| generation | **120 tok/s** | 103 tok/s |
+| host RAM held | **1.6 GB** | 3.1 GB |
+| VRAM | 14.8 GB | 15.0 GB |
+
+ROCm is not broken here — it loads the same model in seconds and answers
+correctly. It is simply behind on both numbers that matter for a service that
+stays resident.
+
+It has not always worked. On this card the ROCm path once stalled past any
+load timeout on models in the ~13-14GB class, with the GPU near-idle and the
+OOM killer appearing in `dmesg` — which is why Vulkan was picked in the first
+place. That was memory pressure on a machine with far less RAM than it has
+now, not a property of the driver: with 31GB installed and a current ROCm, the
+stall does not reproduce. Persisting `libamd_comgr`'s kernel cache makes no
+difference either way — it is a few hundred kilobytes, and clearing it costs
+about a second.
+
+All of which is a measurement of one card on one day. On other hardware, or
+after the stack moves, run it again rather than reading this.
 
 For LocalAI the image variant decides more than speed. The image bakes its
 acceleration into `/run/localai/capability`, and that string picks which
@@ -90,9 +103,6 @@ variant of each backend gets pulled: with `vulkan` the whisper backend arrives
 as `gpu-vulkan-whisper` (488MB, runs on the GPU). The ROCm equivalent of a
 speech backend is 20GB and, for an 82M-parameter TTS model, slower than the CPU
 build — GPU dispatch overhead outweighs the work.
-
-If you're on different/older GPU hardware where ROCm is known-good, a `-rocm`
-tag may still be the better (or only) choice — test both.
 
 ---
 
@@ -436,9 +446,9 @@ upstream fixes it, drop the file and call `opencode run` directly.
   accept that this model doesn't reliably fit this machine.
 - **Load reliably times out around `OLLAMA_LOAD_TIMEOUT`, GPU sits near-idle
   the whole time (`gpu_busy_percent` in low single digits), `llama-server` in
-  uninterruptible sleep (`D` state)** → likely the ROCm/`comgr` JIT-compile
-  stall described above. Switch the quadlet's `Image=` to the non `-rocm` tag
-  and re-run `./scripts/setup.sh`.
+  uninterruptible sleep (`D` state)** → the host is short of RAM for this
+  model, not of VRAM. Free some, or move to the Vulkan image, which needs less
+  of it; this is what a `-rocm` image did here when the machine was smaller.
 - **`localai.service` exits immediately with `refusing to start: API bound to
   public address`** → `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND` is missing from
   `services/localai/localai.env`. See the binding note above.
