@@ -161,7 +161,23 @@ stdin and picking the format from the output name:
 
 mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
 has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
-the defaults; `LOCALAI_API_KEY` is sent as a bearer token when set.
+the defaults; `LOCALAI_API_KEY` is sent as a bearer token when set. The same
+text in the same voice gives the same bytes, so regenerating a set of files
+only changes the ones whose text changed.
+
+`/v1/audio/voices` answers empty — the kokoros backend does not announce its
+voices — but the weights file is a zip, so the names are in it:
+
+```bash
+python3 -c 'import zipfile; print(*sorted(
+  n.removesuffix(".npy") for n in zipfile.ZipFile(
+  "services/localai/models/voices-v1.0.bin").namelist()))'
+```
+
+54 of them, prefixed by language: `a` American English, `b` British, then `e`,
+`f`, `h`, `i`, `j`, `p`, `z` for the others; `f`/`m` after that is the gender.
+The 28 English ones are the usable set for English text — the rest do speak it,
+with their own accent.
 
 `scripts/stt.sh` is the other direction. One file prints its transcript alone;
 several print a name and a tab first, so the output stays greppable:
