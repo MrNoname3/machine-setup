@@ -149,6 +149,22 @@ An OpenAI-compatible speech server: `POST /v1/audio/speech` turns text into a
 WAV, `POST /v1/audio/transcriptions` turns audio into text. The same endpoints
 serve ad-hoc use from a shell and a Home Assistant voice pipeline.
 
+`scripts/tts.sh` wraps the speech side, taking its text from arguments or
+stdin and picking the format from the output name:
+
+```bash
+./scripts/tts.sh -o welcome.mp3 "Dinner is ready."
+./scripts/tts.sh -o article.mp3 < article.txt
+./scripts/tts.sh -o line.flac -v af_bella "Anything you like."
+./scripts/tts.sh -l                        # models this server has
+```
+
+mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
+has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
+the defaults; `LOCALAI_API_KEY` is sent as a bearer token when set.
+
+The endpoints underneath, for anything the wrapper does not cover:
+
 ```bash
 curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
   -d '{"model":"kokoros","voice":"af_heart","input":"Anything here."}' -o out.wav
@@ -156,6 +172,9 @@ curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
 curl http://127.0.0.1:8080/v1/audio/transcriptions \
   -F file=@out.wav -F model=whisper-large-q5_0
 ```
+
+The `speed` parameter of the OpenAI speech API reaches the server but the
+kokoros backend ignores it, so the wrapper has no flag for it.
 
 ### Why it is configured down to almost nothing
 
@@ -366,7 +385,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / tts, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
