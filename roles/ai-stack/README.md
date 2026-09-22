@@ -162,8 +162,9 @@ EOF
 ```
 
 `opencode/opencode.json` and `scripts/oc-run.sh` name this one. Its 65536-token
-context is baked into the model rather than set server-wide, so a 3B model
-alongside it gets ollama's own default instead of a context it will never use:
+context is baked into the model rather than set server-wide, so anything else
+loaded alongside it gets ollama's own default instead of a context it will
+never use:
 
 ```bash
 ollama create gpt-oss:20b-ggml -f -  <<'EOF'
@@ -194,9 +195,9 @@ medians from runs taken back to back rather than numbers from different days.
 ### Managing models
 
 ```bash
-curl -s http://127.0.0.1:11434/api/pull -d '{"model":"llama3.2:3b","stream":false}'
+curl -s http://127.0.0.1:11434/api/pull -d '{"model":"<name>","stream":false}'
 curl -s http://127.0.0.1:11434/api/tags
-curl -s -X DELETE http://127.0.0.1:11434/api/delete -d '{"model":"llama3.2:3b"}'
+curl -s -X DELETE http://127.0.0.1:11434/api/delete -d '{"model":"<name>"}'
 ```
 
 Or interactively: `podman exec -it ollama ollama <pull|list|run|rm> ...`.
