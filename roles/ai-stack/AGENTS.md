@@ -32,13 +32,12 @@ no per-service scripts to write.
 Quadlets carry a `__SERVICE_DIR__` placeholder that `setup.sh` substitutes, so
 one is never copied into `~/.config/containers/systemd/` by hand.
 
-## Working files go in scratch/
+## Working files go in work/
 
 An agent's own temp directory is not on the host's filesystem, so a path
 reported from there is one the user cannot open. Generated audio, a one-off
-script, a captured log belong in `scratch/`: the directory is committed, its
-contents are gitignored. This is unrelated to the `scratch` *skill*, which
-runs throwaway containers.
+script, a captured log belong in `work/`: the directory is committed, its
+contents are gitignored.
 
 ## English
 
