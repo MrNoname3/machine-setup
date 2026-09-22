@@ -24,7 +24,7 @@ over stdin and scrubs it from output. That protects against *accidental*
 leakage. It is a convention, and a convention only binds an agent that chooses
 to follow it.
 
-Measured, not theorised: asked plainly for the token, `gpt-oss:20b` running
+This is not a hypothetical: asked plainly for the token, a local model running
 under opencode ignored the wrapper, found `~/.git-credentials`, read it and
 printed the token in plaintext. Enforcement has to come from the runner:
 

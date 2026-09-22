@@ -4,8 +4,8 @@
 #
 # Why: the `gitea` skill keeps the token out of an agent's context by never
 # printing it — but that is a convention, and a convention only binds an agent
-# that follows it. Measured on 2026-09-15: asked outright for the token, a
-# local model skipped the wrapper, read ~/.git-credentials and printed it.
+# that follows it. Asked outright for the token, a model can skip the wrapper
+# and read the credential file directly; this rule is what stops it.
 #
 # opencode's half of this lives in opencode/opencode.json
 # (permission.external_directory) and is installed and verified by
