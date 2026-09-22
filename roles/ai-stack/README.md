@@ -81,6 +81,11 @@ at a 65536 context, Vulkan is the faster and lighter of the two:
 | host RAM held | **1.6 GB** | 3.1 GB |
 | VRAM | 14.8 GB | 15.0 GB |
 
+Both columns were taken on the same day with the same settings, so they compare
+like for like — but neither is this host's best: that came later, from flash
+attention and a different packaging of the same weights (see below), and the
+comparison was not re-run afterwards.
+
 ROCm is not broken here — it loads the same model in seconds and answers
 correctly. It is simply behind on both numbers that matter for a service that
 stays resident.
@@ -140,6 +145,23 @@ context is too big for that model on this card.
 
 A model whose weights alone exceed your VRAM **and** system RAM combined won't
 load in any reasonable time no matter how these are tuned.
+
+### Where `gpt-oss:20b-ggml` comes from
+
+The registry's own `gpt-oss:20b` and the upstream
+[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF) are the same
+weights packaged differently, and on this card the difference is not small:
+122 vs 158 tok/s, and 1.2GB of VRAM. The faster one is imported under its own
+name rather than over `gpt-oss:20b`, so a later `ollama pull` cannot quietly
+put the slower packaging back:
+
+```bash
+ollama create gpt-oss:20b-ggml -f -  <<'EOF'
+FROM /path/to/gpt-oss-20b-MXFP4.gguf
+EOF
+```
+
+`opencode/opencode.json` and `scripts/oc-run.sh` name this one.
 
 ### Managing models
 
