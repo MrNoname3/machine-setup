@@ -161,7 +161,35 @@ FROM /path/to/gpt-oss-20b-MXFP4.gguf
 EOF
 ```
 
-`opencode/opencode.json` and `scripts/oc-run.sh` name this one.
+`opencode/opencode.json` and `scripts/oc-run.sh` name this one. Its 65536-token
+context is baked into the model rather than set server-wide, so a 3B model
+alongside it gets ollama's own default instead of a context it will never use:
+
+```bash
+ollama create gpt-oss:20b-ggml -f -  <<'EOF'
+FROM gpt-oss:20b-ggml
+PARAMETER num_ctx 65536
+EOF
+```
+
+`curl -s localhost:11434/api/ps` reports the `context_length` each loaded model
+actually got, which is the way to check this rather than reading the config.
+
+### Measuring a change
+
+`scripts/bench.py` reports cold start, generation throughput, time to first
+token, prompt intake and the largest prompt a server accepts. It speaks plain
+`/v1/chat/completions`, so the same run works against either service here or
+against a container started by hand with different settings:
+
+```bash
+./scripts/bench.py http://127.0.0.1:11434 gpt-oss:20b-ggml
+./scripts/bench.py -g -n 10 http://127.0.0.1:8080 some-model   # throughput only
+```
+
+Generation figures move by 10-20% depending on what else holds the GPU at that
+moment, and a model load landing inside a run skews it further, so compare
+medians from runs taken back to back rather than numbers from different days.
 
 ### Managing models
 
@@ -442,7 +470,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `scripts/*.sh` | ✅ | setup / uninstall / status / logs / tts / stt, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |

@@ -15,3 +15,4 @@ services/*/configuration/
 # --- Local / tooling junk ---
 .claude/
 *.log
+__pycache__/
