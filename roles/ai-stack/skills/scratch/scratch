@@ -2,23 +2,8 @@
 #
 # scratch — install and try things in a throwaway environment, never on the host.
 #
-# Why this exists: an agent that needs a tool reaches for `apt install` because
-# that is the shortest path. Telling it not to, in prose, loses to convenience
-# every time. So this makes the safe path the short one: `scratch install foo`
-# is no harder to type than `apt install foo`, and it lands in a container that
-# can be deleted without trace.
-#
-# Design notes worth keeping:
-#   - A plain podman container, not distrobox. distrobox mounts the real $HOME,
-#     so `pip install --user`, ~/.cargo and ~/.npm would pollute exactly what we
-#     are protecting. distrobox is the right tool when you *want* host
-#     integration; it is the wrong default here.
-#   - `--security-opt label=disable` rather than a :z/:Z mount. Relabelling
-#     writes new SELinux labels onto the user's own files to serve a throwaway
-#     box — a lasting change for a temporary need.
-#   - No --userns=keep-id. Under rootless podman, root inside the container is
-#     already the host user outside, so apt works *and* files written to /work
-#     come out owned by you. keep-id would break the first half.
+# `scratch install foo` is no harder to type than `apt install foo`, and lands
+# in a plain podman container that can be deleted without trace.
 #
 set -euo pipefail
 
@@ -91,9 +76,13 @@ ensure_box() {
   fi
   local dir; dir=$(cd "$PWD" && pwd -P)
   printf '%s: creating throwaway box %s from %s\n' "$SELF" "$name" "$IMAGE" >&2
+  # No --userns=keep-id: rootless podman already maps container root to the
+  # host user, so apt works and files in /work come out owned by you.
   "${PODMAN[@]}" run -d --name "$name" \
     --label "$LABEL=1" \
     --label "$LABEL.dir=$dir" \
+    `# label=disable rather than a :z mount: relabelling would write new` \
+    `# SELinux labels onto the user's own files to serve a throwaway box.` \
     --security-opt label=disable \
     `# Debian/Ubuntu drop some binaries in /usr/games, which a non-login shell` \
     `# never sees — so an installed program looks missing right after install.` \

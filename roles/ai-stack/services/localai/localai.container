@@ -13,12 +13,10 @@ After=network-online.target podman.socket
 # Pinned to a version (not :latest) so Renovate can propose updates via a PR;
 # apply a bump with `git pull && ./scripts/setup.sh`.
 #
-# The "-gpu-vulkan" variant, matching ollama's backend choice on this host: the
-# image bakes its acceleration into /run/localai/capability, and that string
-# decides which variant of a backend gets pulled. With "vulkan" the whisper
-# backend comes down as gpu-vulkan-whisper and runs on the GPU. A rocm image
-# would instead pull the ROCm backends, which on this card cost ~20GB per
-# backend and run slower than the CPU build.
+# The image writes its acceleration into /run/localai/capability, and that
+# string decides which variant of every backend gets pulled at runtime. With
+# "-gpu-vulkan" the whisper backend arrives as a Vulkan build. See README
+# "GPU backend".
 Image=docker.io/localai/localai:v4.10.0-gpu-vulkan
 ContainerName=localai
 # What scripts/status.sh lists. Without it a container started by hand looks

@@ -10,16 +10,12 @@ Wants=network-online.target
 After=network-online.target podman.socket
 
 [Container]
-# Pinned to a version (not :latest) so Renovate can propose updates via a PR;
-# apply a bump with `git pull && ./scripts/setup.sh`. This PR flow is the single
-# update path — we deliberately do NOT set `AutoUpdate=registry`, which would
-# fight the pin and the Renovate-controlled flow. See renovate.json.
+# Pinned so Renovate proposes updates as a PR, which is the single update path
+# here; `AutoUpdate=registry` would fight it. See renovate.json.
 #
-# Plain (non "-rocm") image, on purpose: it ships a Vulkan backend (Mesa RADV)
-# alongside ROCm/CUDA, auto-detected at startup. On this host's AMD RDNA4 card
-# (gfx1201) Vulkan generates about 16% faster than the ROCm build and holds
-# half the host RAM while resident. The "-rocm" tag works here too, so on other
-# hardware it may well win — see README "GPU backend" and measure.
+# The plain image carries a Vulkan backend alongside ROCm and picks one at
+# startup. Vulkan is the faster of the two on this card; a "-rocm" tag works
+# too. See README "GPU backend".
 Image=docker.io/ollama/ollama:0.34.0
 ContainerName=ollama
 # What scripts/status.sh lists. Without it a container started by hand looks
@@ -45,8 +41,8 @@ GroupAdd=keep-groups
 # Needed on SELinux systems so the container may access the mounted GPU
 # device and volume. Harmless on non-SELinux hosts.
 SecurityLabelDisable=true
-# No dedicated quadlet key for --ipc as of podman 5.8; PodmanArgs is the
-# generic escape hatch for flags quadlet doesn't have its own directive for.
+# PodmanArgs is the escape hatch for flags quadlet has no directive of its
+# own for, which is the case for --ipc.
 PodmanArgs=--ipc=host
 
 [Service]
