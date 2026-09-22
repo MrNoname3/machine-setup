@@ -16,3 +16,8 @@ services/*/configuration/
 .claude/
 *.log
 __pycache__/
+
+# A shared drop for working files: an agent's own temp directory is not on the
+# host's filesystem, so anything the user has to open lands here instead.
+scratch/*
+!scratch/.gitkeep

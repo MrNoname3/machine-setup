@@ -21,6 +21,7 @@ services/<name>/{data,models,…}/     state; created by setup.sh, gitignored
 
 scripts/                             lifecycle + agent tooling, service-agnostic
 skills/  rules/  opencode/           agent configuration, not tied to a service
+scratch/                             working files; in the repo, out of git
 ```
 
 Adding a service means adding `services/<name>/<name>.container`. The scripts
@@ -481,6 +482,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
 | `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
 | `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
+| `scratch/` | ⚠️ dir only | A drop for working files — generated audio, a one-off script, a captured log. The directory is committed, its contents are not. |
 
 ---
 
