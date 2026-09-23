@@ -36,19 +36,16 @@ NetworkAlias=localai.local
 # These four paths are fixed inside the container; LocalAI does not look
 # elsewhere. /backends holds engines extracted from the OCI images it pulls at
 # runtime, so it has to outlive the container or every restart re-downloads.
-Volume=__SERVICE_DIR__/models:/models
-Volume=__SERVICE_DIR__/backends:/backends
-Volume=__SERVICE_DIR__/configuration:/configuration
-Volume=__SERVICE_DIR__/data:/data
+Volume=__SERVICE_DIR__/models:/models:Z
+Volume=__SERVICE_DIR__/backends:/backends:Z
+Volume=__SERVICE_DIR__/configuration:/configuration:Z
+Volume=__SERVICE_DIR__/data:/data:Z
 
 # GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
-# which also wants /dev/kfd.
+# which also wants /dev/kfd. The device needs no SELinux exemption; the :Z on
+# each volume above is what makes the mounts readable.
 AddDevice=/dev/dri
 GroupAdd=keep-groups
-# Needed on SELinux systems so the container may access the mounted GPU device
-# and volumes. Relabelling the mounts with :z would write new labels onto
-# gigabytes of downloaded models instead.
-SecurityLabelDisable=true
 
 [Service]
 # always, not on-failure: on-failure ignores a clean (status-0) exit, so a

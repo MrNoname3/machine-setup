@@ -7,7 +7,10 @@
 [Unit]
 Description=LiteLLM gateway (one OpenAI-compatible endpoint for the stack)
 Wants=network-online.target
-After=network-online.target podman.socket
+After=network-online.target podman.socket ollama.service localai.service
+# An upstream that restarts comes back on a new container IP, and the gateway
+# holds the old one until it is restarted too. PartOf makes that automatic.
+PartOf=ollama.service localai.service
 
 [Container]
 # Pinned to a stable tag (not :main-latest) so Renovate can propose updates via
@@ -27,12 +30,9 @@ PublishPort=127.0.0.1:4000:4000
 
 # config.yaml names the upstreams by their network aliases and is the same on
 # every machine, so it is committed rather than generated.
-#
-# :z relabels this one directory instead of turning SELinux off for the
-# container, which the other two services do because relabelling gigabytes of
-# models is worse. This is the service reachable from outside, so it keeps its
-# confinement.
-Volume=__SERVICE_DIR__/config:/app/config:z,ro
+# :Z labels it for this container alone, which is what lets a confined
+# container read a mount from the repository.
+Volume=__SERVICE_DIR__/config:/app/config:Z,ro
 
 # Arguments appended to the image's own entrypoint.
 Exec=--config /app/config/config.yaml --port 4000

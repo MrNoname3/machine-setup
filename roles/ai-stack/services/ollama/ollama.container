@@ -32,18 +32,14 @@ NetworkAlias=ollama.local
 # reachable over AI-network only and the litellm gateway is what clients talk
 # to. See SECURITY.md.
 
-Volume=__SERVICE_DIR__/data:/root/.ollama:U,z
+Volume=__SERVICE_DIR__/data:/root/.ollama:U,Z
 
 # GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
-# which also wants /dev/kfd.
+# which also wants /dev/kfd. The device needs no SELinux exemption; the :Z on
+# the volume above is what makes the mount readable, and it labels the state
+# for this container alone.
 AddDevice=/dev/dri
 GroupAdd=keep-groups
-# Needed on SELinux systems so the container may access the mounted GPU
-# device and volume. Harmless on non-SELinux hosts.
-SecurityLabelDisable=true
-# PodmanArgs is the escape hatch for flags quadlet has no directive of its
-# own for, which is the case for --ipc.
-PodmanArgs=--ipc=host
 
 [Service]
 # always, not on-failure: on-failure ignores a clean (status-0) exit, so a

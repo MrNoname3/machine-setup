@@ -44,7 +44,7 @@ they take from its `Volume=` lines — so none of them needs an edit.
 - Permission to enable **lingering** (`loginctl enable-linger <user>`; may need sudo).
 - A GPU with the right host driver and a `/dev/dri` render node for the
   Vulkan backend (AMD/Intel; NVIDIA works too via its own Vulkan ICD). No GPU?
-  Drop the `AddDevice=`/`GroupAdd=`/`SecurityLabelDisable=` lines from the
+  Drop the `AddDevice=`/`GroupAdd=` lines from the
   quadlet and it runs on CPU.
 - An existing Podman network named `AI-network`
   (`podman network create AI-network`) that other containers on this host also
@@ -169,20 +169,28 @@ name it in `config.yaml` and restart the gateway.
 
 ### What streams and what does not
 
-| | streams |
-|---|---|
-| chat completions | **yes** — token by token, through the gateway |
-| text-to-speech | no; the whole file arrives at once |
-| speech-to-text | no |
+| | upstream streams | survives the gateway |
+|---|---|---|
+| chat completions | yes | **yes** — token by token |
+| text-to-speech | no | — |
+| speech-to-text | no, see below | no |
 
-The speech server accepts `stream=true` on transcriptions and answers in
-server-sent events, but every delta arrives together at the end, at the same
-moment the non-streaming call would have returned — whisper.cpp has nothing to
-emit until it has processed the file. The gateway does not forward those events
-as a stream either. Treat both speech directions as request/response.
+Two separate limits, and only the first one bites today.
 
-This matters for a voice assistant: the wait before audio starts playing is the
-whole generation, so it grows with the length of the answer.
+**The speech server does not stream.** kokoros returns the whole file in one
+piece: first byte and last arrive together. whisper accepts `stream=true` and
+answers in server-sent events, but every delta arrives at the end, at the same
+moment the non-streaming call would have returned — it has nothing to emit
+until it has processed the file.
+
+**The gateway buffers audio on its model-routed path** regardless of the
+upstream, and turns an SSE transcript into a JSON string. This is known and
+closed as not planned. `pass_through_endpoints` does forward a route
+byte-for-byte, SSE intact — but such a route **is not covered by the master
+key** and cannot take over `/v1/audio/*`, so it is not used here.
+
+For a voice assistant this means the wait before audio starts playing is the
+whole generation, and it grows with the length of the answer.
 
 ---
 
