@@ -5,19 +5,15 @@ Self-hosted AI services, each a rootless **Podman** container managed by a
 
 | Service | Serves | Reachable at |
 |---------|--------|--------------|
-| **[nginx](https://nginx.org)** | The front door: authentication, later TLS | `127.0.0.1:4000` |
-| **[LiteLLM](https://litellm.ai)** | Routing by model name, one catalogue | `litellm.local:4000` (AI-network) |
+| **[nginx](https://nginx.org)** | The front door: authentication, routing, later TLS | `127.0.0.1:4000` |
 | **[ollama](https://ollama.com)** | Local LLM inference | `ollama.local:11434` (AI-network) |
 | **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `localai.local:8080` (AI-network) |
 
-**One port, one key.** Only nginx publishes anything; the three behind it
+**One port, one key.** Only nginx publishes anything; the two behind it
 authenticate nobody and are reachable over the container network alone. nginx
-checks the key, LiteLLM decides which upstream holds the model, so
-`/v1/models` lists the language model and both speech models together.
-
-Splitting those two jobs keeps the key out of the Python process — LiteLLM's
-own authentication needs a Postgres this stack does not run — and puts TLS,
-when the LAN gets an opening, in the program built for it.
+checks the key and picks the upstream from the path, and serves a `/v1/models`
+built out of both, so the language model and the speech models appear in one
+listing.
 
 The two inference services use the GPU through **Vulkan** rather than ROCm —
 see [GPU backend](#gpu-backend-vulkan-not-rocm).
@@ -54,8 +50,8 @@ they take from its `Volume=` lines — so none of them needs an edit.
 - An existing Podman network named `AI-network`
   (`podman network create AI-network`) that other containers on this host also
   join. The services find each other by alias on it — `ollama.local:11434`,
-  `localai.local:8080`, `litellm.local:4000` — and it is the only way to reach
-  the three that publish no port.
+  `localai.local:8080` — and it is the only way to reach the two that publish
+  no port.
 
 ---
 
@@ -129,85 +125,70 @@ speech backend is 20GB and, for an 82M-parameter TTS model, slower than the CPU
 build — GPU dispatch overhead outweighs the work.
 
 ---
-
-## nginx and LiteLLM — the front door
+## nginx — the front door
 
 Every client talks to `127.0.0.1:4000` and sends the key as
-`Authorization: Bearer <key>`. nginx checks it and passes the request to
-LiteLLM, which routes by model name to whichever upstream holds it, so one
-endpoint covers chat, speech-to-text and text-to-speech, and `/v1/models`
-lists all three together.
-
-`services/nginx/templates/default.conf.template` is the whole of the front
-door. The image runs `envsubst` over it at startup, which is how the key
-reaches the config without being written into it;
-`NGINX_ENVSUBST_FILTER=AI_STACK_API_KEY` keeps that substitution away from
-nginx's own `$host` and `$http_authorization`.
+`Authorization: Bearer <key>`. nginx checks it and picks the upstream from the
+path: `/v1/audio/*` is the speech server, everything else is ollama. The two
+never serve the same route, so nothing has to read a model name out of a
+request body.
 
 ```bash
 KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
 ```
 
-### Why the model names look like that
+`services/nginx/templates/nginx.conf.template` is the whole of it. The image
+runs `envsubst` over the templates at startup, which is how the key reaches the
+config without being written into a file; `NGINX_ENVSUBST_FILTER` keeps that
+substitution away from nginx's own `$host` and `$http_authorization`, and
+`NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx` is needed because the template is a
+whole `nginx.conf` — `load_module` is only legal in the main context.
 
-In `services/litellm/config/config.yaml` each upstream is written
-`model: openai/<name>` with an `api_base`. The `openai/` prefix is what selects
-the generic OpenAI-compatible path; a named provider would ignore `api_base`.
-Writing the provider in a separate `custom_llm_provider` field instead is the
-form that breaks the audio endpoints, so it is not used here.
+### One catalogue out of two servers
 
-The documentation's provider list for `/v1/audio/transcriptions` names cloud
-services only. That list is about native integrations, not about what the
-generic path accepts: a self-hosted whisper behind `api_base` transcribes
-through it.
+Neither upstream knows about the other's models, so `/v1/models` is built by
+`services/nginx/js/models.js`, fifteen lines of njs that subrequest both and
+concatenate the results. An upstream that is down contributes nothing instead
+of failing the request.
 
-### No admin UI
-
-LiteLLM's `/ui` cannot be logged into without a database: the login path writes
-a user record, and with no Postgres it answers
-`Authentication Error, Not connected to DB!`. `UI_USERNAME` and `UI_PASSWORD`
-do not change that, and `DISABLE_ADMIN_UI` does not remove the pages either, so
-nginx returns 404 for `/ui`, `/docs` and `/redoc`.
-
-Running the UI means adding Postgres, which also brings per-client keys that
-can be revoked one at a time. That is the trade to revisit when the LAN gets an
-opening; until then one key and no database is the smaller thing to keep
-working.
+njs is why the image is `nginx:alpine` rather than `alpine-slim`: the slim
+variant ships no modules, and `ngx_http_js_module` is one of them.
 
 ### What does not pass through
 
-The gateway serves OpenAI-shaped routes. ollama's own `/api/*` — `pull`,
-`tags`, `ps`, `delete` — has no equivalent and is not forwarded; those go
-through `podman exec` (see "Managing models").
-
-Adding a model to an upstream is therefore two steps: install it there, then
-name it in `config.yaml` and restart the gateway.
+`/api/*` — ollama's own `pull`, `tags`, `ps` and `delete` — returns 404 here.
+Managing models is administration, and this is the door that will one day face
+the LAN, so it stays on `podman exec` (see "Managing models").
 
 ### What streams and what does not
 
-| | upstream streams | survives the gateway |
-|---|---|---|
-| chat completions | yes | **yes** — token by token |
-| text-to-speech | no | — |
-| speech-to-text | no, see below | no |
+| | streams |
+|---|---|
+| chat completions | **yes** — token by token |
+| speech-to-text | the events pass through intact, but they all arrive at the end |
+| text-to-speech | no; the whole file arrives at once |
 
-Two separate limits, and only the first one bites today.
-
-**The speech server does not stream.** kokoros returns the whole file in one
-piece: first byte and last arrive together. whisper accepts `stream=true` and
-answers in server-sent events, but every delta arrives at the end, at the same
-moment the non-streaming call would have returned — it has nothing to emit
-until it has processed the file.
-
-**The gateway buffers audio on its model-routed path** regardless of the
-upstream, and turns an SSE transcript into a JSON string. This is known and
-closed as not planned. `pass_through_endpoints` does forward a route
-byte-for-byte, SSE intact — but such a route **is not covered by the master
-key** and cannot take over `/v1/audio/*`, so it is not used here.
+kokoros returns the whole file in one piece: first byte and last arrive
+together. whisper accepts `stream=true` and answers in server-sent events,
+which nginx forwards untouched — but every delta arrives at the same moment the
+non-streaming call would have returned, because it has nothing to emit until it
+has processed the file.
 
 For a voice assistant this means the wait before audio starts playing is the
 whole generation, and it grows with the length of the answer.
+
+### Why there is no gateway process
+
+LiteLLM sat here for a while, routing by model name and merging the catalogue.
+It costs about a gigabyte of resident memory before it has served a request —
+an empty `model_list` measures the same — which is the price of its import
+tree, not of anything configured. nginx does both jobs in tens of megabytes.
+
+The trade is that model names are now the upstreams' own, with nothing to alias
+them, and that the merge is fifteen lines in this repository rather than
+somebody else's product. Put LiteLLM back if a cloud provider ever joins the
+local ones: routing across vendors is what it is actually for.
 
 ---
 
@@ -301,16 +282,15 @@ medians from runs taken back to back rather than numbers from different days.
 
 ### Managing models
 
-ollama's own API is not published, and the gateway does not forward it — it
-serves OpenAI-shaped routes only. Model management is an administrative job, so
-it goes through the container:
+ollama's own API is not published, and nginx answers 404 for `/api/*`. Model
+management is an administrative job, so it goes through the container:
 
 ```bash
 podman exec -it ollama ollama <pull|list|ps|rm|run> ...
 ```
 
-A model added here also needs an entry in `services/litellm/config/config.yaml`
-before the gateway will serve it.
+A model added here appears in `/v1/models` on its own — the listing is built
+from what the upstreams report, not from a list kept here.
 
 Or interactively: `podman exec -it ollama ollama <pull|list|run|rm> ...`.
 
@@ -586,8 +566,8 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `services/litellm/config/config.yaml` | ✅ | What the gateway serves and where each model lives. Same on every machine. |
 | `services/nginx/templates/*.template` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
+| `services/nginx/js/models.js` | ✅ | Builds `/v1/models` from both upstreams. |
 | `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |

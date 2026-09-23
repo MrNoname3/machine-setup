@@ -6,12 +6,12 @@
 # service's absolute path and installs the processed unit. See README.md.
 
 [Unit]
-Description=nginx front door (authentication for the AI stack)
+Description=nginx front door (authentication and routing for the AI stack)
 Wants=network-online.target
-After=network-online.target podman.socket litellm.service
+After=network-online.target podman.socket ollama.service localai.service
 # An upstream that restarts comes back on a new container address, and nginx
 # resolves the name once at startup. PartOf makes the follow-up automatic.
-PartOf=litellm.service
+PartOf=ollama.service localai.service
 
 [Container]
 # Pinned so Renovate proposes updates as a PR; apply a bump with
@@ -33,6 +33,8 @@ PublishPort=127.0.0.1:4000:8080
 # The image runs envsubst over *.template at startup, which is how the key
 # reaches the config without being written into it.
 Volume=__SERVICE_DIR__/templates:/etc/nginx/templates:Z,ro
+# The merged model listing, loaded by js_import.
+Volume=__SERVICE_DIR__/js:/etc/nginx/js:Z,ro
 
 [Service]
 # always, not on-failure: on-failure ignores a clean (status-0) exit, so a

@@ -1,0 +1,90 @@
+# The whole front door. The image runs envsubst over this at startup and writes
+# the result to /etc/nginx/nginx.conf, which is why the key can live in the
+# environment instead of in a file. NGINX_ENVSUBST_FILTER keeps that
+# substitution off nginx's own $variables.
+#
+# It replaces the image's nginx.conf rather than adding to conf.d, because
+# load_module is only legal in the main context.
+
+load_module modules/ngx_http_js_module.so;
+
+worker_processes  auto;
+error_log  /var/log/nginx/error.log notice;
+pid        /var/run/nginx.pid;
+
+events {
+    worker_connections  1024;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    access_log    /var/log/nginx/access.log;
+    sendfile      on;
+    keepalive_timeout  65;
+
+    js_import ai from /etc/nginx/js/models.js;
+
+    # The map key is the whole "Bearer <key>" header value, which overflows the
+    # default bucket; nginx refuses to start rather than truncate.
+    map_hash_bucket_size 128;
+
+    map $http_authorization $ai_auth_ok {
+        default                        0;
+        "Bearer ${AI_STACK_API_KEY}"   1;
+    }
+
+    server {
+        listen 8080;
+
+        # Audio uploads are multipart and far larger than a chat prompt.
+        client_max_body_size 64m;
+        # A long generation holds the connection open past nginx's own default.
+        proxy_read_timeout 600s;
+        # Token streaming is server-sent events; buffering them defeats it.
+        proxy_buffering off;
+
+        # Unauthenticated on purpose: it reveals nothing and a health check
+        # needs no key.
+        location = /healthz {
+            access_log off;
+            return 200 "ok\n";
+        }
+
+        # Pulling and deleting models is administration, and this is the door
+        # that will one day face the LAN. It stays on `podman exec` — see
+        # README "Managing models".
+        location /api/ { return 404; }
+
+        # Built by ai.models out of both upstreams, since neither knows about
+        # the other's models.
+        location = /v1/models {
+            if ($ai_auth_ok = 0) { return 401; }
+            js_content ai.models;
+        }
+
+        # Only reachable from that handler's subrequests.
+        location /_llm/ {
+            internal;
+            proxy_pass http://ollama.local:11434/;
+        }
+        location /_speech/ {
+            internal;
+            proxy_pass http://localai.local:8080/;
+        }
+
+        # Speech is the only thing localai serves, and ollama serves no audio,
+        # so the path decides the upstream with no model name to inspect.
+        location /v1/audio/ {
+            if ($ai_auth_ok = 0) { return 401; }
+            proxy_pass http://localai.local:8080;
+            proxy_set_header Host $host;
+        }
+
+        location / {
+            if ($ai_auth_ok = 0) { return 401; }
+            proxy_pass http://ollama.local:11434;
+            proxy_set_header Host $host;
+        }
+    }
+}

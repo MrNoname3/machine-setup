@@ -9,7 +9,7 @@
         "apiKey": "{file:~/.config/opencode/ai-stack-key}"
       },
       "models": {
-        "gpt-oss": {
+        "gpt-oss:20b-ggml": {
           "name": "GPT OSS 20B"
         }
       }

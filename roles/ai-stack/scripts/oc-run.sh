@@ -29,13 +29,13 @@ Run one opencode task, retrying past the upstream startup stall. Output (and
 opencode's own progress lines) land in <outfile>.
 
 Environment:
-  MODEL       provider/model to use (default: ai-stack/gpt-oss)
+  MODEL       provider/model to use (default: ai-stack/gpt-oss:20b-ggml)
   OC_TRIES    how many attempts before giving up (default: 6)
   OC_INIT_S   seconds to wait for a sign of life before declaring a stall
               (default: 40)
 
 Example:
-  MODEL=ai-stack/gpt-oss scripts/oc-run.sh "$PWD" /tmp/answer.txt \
+  MODEL=ai-stack/gpt-oss:20b-ggml scripts/oc-run.sh "$PWD" /tmp/answer.txt \
       'Did the latest CI run pass?'
 EOF
 }
@@ -46,7 +46,7 @@ esac
 [ "$#" -eq 3 ] || { usage >&2; exit 2; }
 
 WORKDIR="$1"; OUT="$2"; PROMPT="$3"
-MODEL="${MODEL:-ai-stack/gpt-oss}"
+MODEL="${MODEL:-ai-stack/gpt-oss:20b-ggml}"
 TRIES="${OC_TRIES:-6}"
 INIT_S="${OC_INIT_S:-40}"
 

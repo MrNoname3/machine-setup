@@ -95,9 +95,9 @@ def main():
     ap = argparse.ArgumentParser(
         description="Measure an OpenAI-compatible chat endpoint.",
         epilog="Examples:\n"
-               "  scripts/bench.py --key \"$KEY\" http://127.0.0.1:4000 gpt-oss\n"
-               "  scripts/bench.py -g -n 10 http://127.0.0.1:4000 gpt-oss\n"
-               "  scripts/bench.py -l --context 46000 http://127.0.0.1:4000 gpt-oss",
+               "  scripts/bench.py --key \"$KEY\" http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
+               "  scripts/bench.py -g -n 10 http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
+               "  scripts/bench.py -l --context 46000 http://127.0.0.1:4000 gpt-oss:20b-ggml",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url", help="base URL, e.g. http://127.0.0.1:4000")
     ap.add_argument("model", help="model name as the server lists it")
