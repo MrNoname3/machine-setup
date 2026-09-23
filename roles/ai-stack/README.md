@@ -145,12 +145,30 @@ substitution away from nginx's own `$host` and `$http_authorization`, and
 `NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx` is needed because the template is a
 whole `nginx.conf` — `load_module` is only legal in the main context.
 
-### One catalogue out of two servers
+### What njs answers
 
-Neither upstream knows about the other's models, so `/v1/models` is built by
-`services/nginx/js/models.js`, fifteen lines of njs that subrequest both and
-concatenate the results. An upstream that is down contributes nothing instead
-of failing the request.
+Two routes are built in `services/nginx/js/gateway.js` rather than proxied,
+because neither upstream can answer them alone.
+
+`/v1/models` subrequests both listings and concatenates them. An upstream that
+is down contributes nothing instead of failing the request, so a working model
+is never hidden by a broken neighbour.
+
+`/healthz` asks each upstream its own probe — `/api/version` and `/readyz` —
+and is healthy only when both are. It needs no key, since whether the stack is
+up is not a secret and whatever polls it should not have to hold one.
+
+```console
+$ curl -s localhost:4000/healthz
+{"status":"ok","nginx":"ok","ollama":"ok","localai":"ok"}
+
+$ curl -s localhost:4000/healthz          # with one service frozen
+{"status":"degraded","nginx":"ok","ollama":"unreachable (504)","localai":"ok"}
+```
+
+200 means every service can take work; 503 names the one that cannot. The
+probes carry their own short timeouts rather than the long one a generation
+needs, so a health check answers while whatever polls it is still listening.
 
 njs is why the image is `nginx:alpine` rather than `alpine-slim`: the slim
 variant ships no modules, and `ngx_http_js_module` is one of them.
@@ -220,6 +238,27 @@ new values.
 | `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
 | `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
 | `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — but how much depends on the model's attention architecture, not its size (see below) |
+
+### Cold start
+
+A model that has been unloaded is reloaded on the next request, and each of the
+three pays its own. From a standing start, timed to the moment speech begins:
+
+| | first audio |
+|---|---|
+| everything resident | **1.9 s** |
+| everything cold | **14.0 s** |
+
+The containers are not the cost — the gateway lists all three models about a
+second after a restart, while none of them is in VRAM. The twelve seconds are
+the loads: roughly 3s for whisper, 6s for the language model, 3s for the voice.
+
+`OLLAMA_KEEP_ALIVE` and `LOCALAI_WATCHDOG_IDLE_TIMEOUT` decide when that
+happens, and are set to the same ten minutes so the stack goes cold together
+rather than one piece at a time. Keeping everything resident indefinitely is
+one setting away in each, at the price of about 14.5GB of VRAM held
+permanently — which on a card this size leaves nothing for anything else the
+machine does.
 
 ### Why the KV cache is quantised
 
@@ -604,7 +643,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
 | `services/nginx/templates/*.template` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
-| `services/nginx/js/models.js` | ✅ | Builds `/v1/models` from both upstreams. |
+| `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, and the health check that covers all three services. |
 | `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |

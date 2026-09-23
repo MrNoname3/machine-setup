@@ -23,7 +23,7 @@ http {
     sendfile      on;
     keepalive_timeout  65;
 
-    js_import ai from /etc/nginx/js/models.js;
+    js_import ai from /etc/nginx/js/gateway.js;
 
     # The map key is the whole "Bearer <key>" header value, which overflows the
     # default bucket; nginx refuses to start rather than truncate.
@@ -44,11 +44,12 @@ http {
         # Token streaming is server-sent events; buffering them defeats it.
         proxy_buffering off;
 
-        # Unauthenticated on purpose: it reveals nothing and a health check
-        # needs no key.
+        # Unauthenticated on purpose: whether the stack is up is not a
+        # secret, and whatever watches it should not need the key. 200 means
+        # every service can take work; 503 names the one that cannot.
         location = /healthz {
             access_log off;
-            return 200 "ok\n";
+            js_content ai.health;
         }
 
         # Pulling and deleting models is administration, and this is the door
@@ -63,13 +64,29 @@ http {
             js_content ai.models;
         }
 
-        # Only reachable from that handler's subrequests.
+        # Only reachable from those handlers' subrequests.
         location /_llm/ {
             internal;
             proxy_pass http://ollama.local:11434/;
         }
         location /_speech/ {
             internal;
+            proxy_pass http://localai.local:8080/;
+        }
+
+        # The same upstreams for the health probe, with their own timeouts: a
+        # health check that waits as long as a generation reports nothing
+        # useful, because whatever polls it has given up first.
+        location /_health_llm/ {
+            internal;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 3s;
+            proxy_pass http://ollama.local:11434/;
+        }
+        location /_health_speech/ {
+            internal;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 3s;
             proxy_pass http://localai.local:8080/;
         }
 
