@@ -318,7 +318,7 @@ FROM /path/to/gpt-oss-20b-MXFP4.gguf
 EOF
 ```
 
-`opencode/opencode.json` and `scripts/oc-run.sh` name this one. Its 65536-token
+`opencode/opencode.json` names this one. Its 65536-token
 context is baked into the model rather than set server-wide, so anything else
 loaded alongside it gets ollama's own default instead of a context it will
 never use:
@@ -602,39 +602,18 @@ Ollama's own docs require **64k+ context** for opencode, which is what
 Run the installer **on the host**, not inside a flatpak sandbox: there
 `$XDG_CONFIG_HOME` is redirected and the config would land where opencode never
 looks. The script detects this and stops rather than installing into the void.
+### Finding the binary
 
-### Known upstream bug: opencode stalls at `> build · <model>`
-
-opencode intermittently prints the model banner and then never sends the
-request — no CPU, no tokens, nothing in the log after `message=init`. This is
-not a fault in this stack: it is widely reported against opencode's
-ollama-over-`@ai-sdk/openai-compatible` path
-([#17619](https://github.com/anomalyco/opencode/issues/17619),
-[#22132](https://github.com/anomalyco/opencode/issues/22132),
-[#25352](https://github.com/anomalyco/opencode/issues/25352)), with no upstream
-fix. The one concrete root cause anyone has published is
-[#21903](https://github.com/anomalyco/opencode/issues/21903): opencode's schema
-accepts only `reasoning_text` / `reasoning_opaque`, so the generic `reasoning`
-field fails validation silently — which would explain why a reasoning model
-like `gpt-oss` is affected. Both servers in this stack emit that same generic
-field, so switching LLM server would not sidestep it.
-
-There is no setting that fixes it. Retrying does, so `scripts/oc-run.sh` runs a
-task and retries past the stall:
+Homebrew installs `opencode` where only an *interactive* profile looks, so a
+login shell — which is what `flatpak-spawn --host` gives you — reports it as
+missing. Call it by its full path from a script:
 
 ```bash
-scripts/oc-run.sh "$PWD" /tmp/answer.txt 'Did the latest CI run pass?'
+/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml "…"
 ```
 
-It also hops out to the host by itself when started from inside a sandbox, and
-finds the opencode binary rather than trusting PATH — Homebrew installs it
-where only an *interactive* profile looks, which a `flatpak-spawn` login shell
-is not. `MODEL`, `OC_TRIES`, `OC_INIT_S` and `OPENCODE` override the defaults.
-
-**This script is meant to be deleted.** It works around someone else's bug; if
-upstream fixes it, drop the file and call `opencode run` directly.
-
----
+Run it in the background rather than under `timeout` in the foreground, which
+hangs it until the timeout fires.
 
 ## Files
 
@@ -644,7 +623,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
 | `services/nginx/templates/*.template` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
 | `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, and the health check that covers all three services. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
