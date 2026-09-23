@@ -5,14 +5,19 @@ Self-hosted AI services, each a rootless **Podman** container managed by a
 
 | Service | Serves | Reachable at |
 |---------|--------|--------------|
-| **[LiteLLM](https://litellm.ai)** | The gateway everything goes through | `127.0.0.1:4000` |
+| **[nginx](https://nginx.org)** | The front door: authentication, later TLS | `127.0.0.1:4000` |
+| **[LiteLLM](https://litellm.ai)** | Routing by model name, one catalogue | `litellm.local:4000` (AI-network) |
 | **[ollama](https://ollama.com)** | Local LLM inference | `ollama.local:11434` (AI-network) |
 | **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `localai.local:8080` (AI-network) |
 
-**One port, one key.** ollama and LocalAI publish nothing: they authenticate
-nobody, so they stay on the container network and LiteLLM is the only way in.
-It merges their catalogues, so `/v1/models` lists the language model and both
-speech models together.
+**One port, one key.** Only nginx publishes anything; the three behind it
+authenticate nobody and are reachable over the container network alone. nginx
+checks the key, LiteLLM decides which upstream holds the model, so
+`/v1/models` lists the language model and both speech models together.
+
+Splitting those two jobs keeps the key out of the Python process — LiteLLM's
+own authentication needs a Postgres this stack does not run — and puts TLS,
+when the LAN gets an opening, in the program built for it.
 
 The two inference services use the GPU through **Vulkan** rather than ROCm —
 see [GPU backend](#gpu-backend-vulkan-not-rocm).
@@ -50,7 +55,7 @@ they take from its `Volume=` lines — so none of them needs an edit.
   (`podman network create AI-network`) that other containers on this host also
   join. The services find each other by alias on it — `ollama.local:11434`,
   `localai.local:8080`, `litellm.local:4000` — and it is the only way to reach
-  the two that publish no port.
+  the three that publish no port.
 
 ---
 
@@ -66,12 +71,12 @@ cd ai-stack
 ./scripts/setup.sh
 ```
 
-`setup.sh` writes `services/litellm/litellm.env` from its example on the first
-run. Put a key of your own in it before anything else — the file says how — and
+`setup.sh` writes `services/nginx/nginx.env` from its example on the first run.
+Put a key of your own in it before anything else — the file says how — and
 re-run. Then:
 
 ```bash
-KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
 ```
 
@@ -125,15 +130,22 @@ build — GPU dispatch overhead outweighs the work.
 
 ---
 
-## LiteLLM — the gateway
+## nginx and LiteLLM — the front door
 
-Every client talks to `127.0.0.1:4000` and sends the master key as
-`Authorization: Bearer <key>`. LiteLLM routes by model name to whichever
-upstream holds it, so one endpoint covers chat, speech-to-text and
-text-to-speech, and `/v1/models` lists all three together.
+Every client talks to `127.0.0.1:4000` and sends the key as
+`Authorization: Bearer <key>`. nginx checks it and passes the request to
+LiteLLM, which routes by model name to whichever upstream holds it, so one
+endpoint covers chat, speech-to-text and text-to-speech, and `/v1/models`
+lists all three together.
+
+`services/nginx/templates/default.conf.template` is the whole of the front
+door. The image runs `envsubst` over it at startup, which is how the key
+reaches the config without being written into it;
+`NGINX_ENVSUBST_FILTER=AI_STACK_API_KEY` keeps that substitution away from
+nginx's own `$host` and `$http_authorization`.
 
 ```bash
-KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
 ```
 
@@ -150,13 +162,18 @@ services only. That list is about native integrations, not about what the
 generic path accepts: a self-hosted whisper behind `api_base` transcribes
 through it.
 
-### The admin UI
+### No admin UI
 
-`/ui`, with `UI_USERNAME` and `UI_PASSWORD` from `litellm.env`. It shows what
-the gateway serves and can send a test request. Creating keys, tracking spend
-and managing users all need a Postgres this stack does not run, so those pages
-stay empty. The Swagger explorer at `/docs` is off, because it would publish
-the whole API surface without a key.
+LiteLLM's `/ui` cannot be logged into without a database: the login path writes
+a user record, and with no Postgres it answers
+`Authentication Error, Not connected to DB!`. `UI_USERNAME` and `UI_PASSWORD`
+do not change that, and `DISABLE_ADMIN_UI` does not remove the pages either, so
+nginx returns 404 for `/ui`, `/docs` and `/redoc`.
+
+Running the UI means adding Postgres, which also brings per-client keys that
+can be revoked one at a time. That is the trade to revisit when the LAN gets an
+opening; until then one key and no database is the smaller thing to keep
+working.
 
 ### What does not pass through
 
@@ -268,7 +285,7 @@ token, prompt intake and the largest prompt a server accepts. It speaks plain
 container started by hand with different settings:
 
 ```bash
-KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
 ./scripts/bench.py --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ./scripts/bench.py -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ```
@@ -570,6 +587,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
 | `services/litellm/config/config.yaml` | ✅ | What the gateway serves and where each model lives. Same on every machine. |
+| `services/nginx/templates/*.template` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
 | `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
@@ -578,7 +596,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
-| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret — except `litellm.env`, which holds the master key. |
+| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret — except `nginx.env`, which holds the one key that guards the stack. |
 | `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
 | `work/` | ⚠️ dir only | A drop for working files — generated audio, a one-off script, a captured log. The directory is committed, its contents are not. |
 

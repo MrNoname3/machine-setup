@@ -36,7 +36,6 @@ litellm_settings:
   drop_params: true
 
 general_settings:
-  master_key: os.environ/LITELLM_MASTER_KEY
   # Both need the Postgres this stack does not run. Off, they are not attempted.
   store_model_in_db: false
   disable_spend_logs: true

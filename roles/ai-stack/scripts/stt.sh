@@ -23,7 +23,7 @@ Options:
 
 Environment:
   STT_URL, STT_MODEL   defaults for -u and -m
-  AI_STACK_API_KEY     bearer token; read from services/litellm/litellm.env
+  AI_STACK_API_KEY     bearer token; read from services/nginx/nginx.env
                        when unset
 
 Examples:
@@ -60,9 +60,9 @@ command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 # The gateway wants a key. Read it out of the service's env file when the
 # environment does not carry one, so the script works straight after setup.sh.
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  key_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/services/litellm/litellm.env"
+  key_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/services/nginx/nginx.env"
   [ -r "$key_file" ] &&
-    AI_STACK_API_KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' "$key_file")
+    AI_STACK_API_KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' "$key_file")
 fi
 
 auth=()

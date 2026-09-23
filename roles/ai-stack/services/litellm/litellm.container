@@ -22,11 +22,10 @@ ContainerName=litellm
 Label=ai-stack.service=litellm
 EnvironmentFile=__SERVICE_DIR__/litellm.env
 
-# The only published port in the stack. ollama and localai are reachable over
-# AI-network alone, so this gateway is the one place that authenticates.
+# No published port: routing is all this does, and nginx in front of it is
+# what authenticates. See SECURITY.md.
 Network=AI-network
 NetworkAlias=litellm.local
-PublishPort=127.0.0.1:4000:4000
 
 # config.yaml names the upstreams by their network aliases and is the same on
 # every machine, so it is committed rather than generated.

@@ -2,19 +2,27 @@
 
 ## One door, and it is locked
 
-`litellm` is the only service that publishes a port. ollama and LocalAI have no
-authentication of their own — anyone who reaches them can run, pull and delete
-models — so they are reachable over the `AI-network` container network alone,
-and every client goes through the gateway with a bearer token.
+`nginx` is the only service that publishes a port. LiteLLM, ollama and LocalAI
+have no authentication of their own — anyone who reaches them can run, pull and
+delete models — so they are reachable over the `AI-network` container network
+alone, and every client arrives through nginx with a bearer token.
 
-That token is `LITELLM_MASTER_KEY` in `services/litellm/litellm.env`. Unlike
-the other services' env files, **that one is a secret**: it is the whole of the
+That token is `AI_STACK_API_KEY` in `services/nginx/nginx.env`. Unlike the
+other services' env files, **that one is a secret**: it is the whole of the
 access control. It is gitignored, and `setup.sh` writes it from the example on
 first run so an unset key fails loudly rather than silently allowing everything.
 
-The gateway is published on `127.0.0.1` only. Widening it to the LAN needs TLS
-as well — the token crosses the network in the clear otherwise — and the two
-upstreams must stay unpublished, or the authentication is simply bypassed.
+Authentication is nginx's job rather than LiteLLM's because LiteLLM's own is
+tied to a Postgres this stack does not run: without that database its `/ui`
+cannot be logged into at all, and a key check that depends on a database is a
+key check with a second thing to keep running. nginx also refuses `/ui`,
+`/docs` and `/redoc` outright, so those pages are unreachable rather than
+merely useless.
+
+nginx is published on `127.0.0.1` only. Widening it to the LAN needs TLS as
+well — the token crosses the network in the clear otherwise — and the three
+services behind it must stay unpublished, or the authentication is simply
+bypassed.
 
 ## A local model with a shell will read your credentials if you ask it to
 

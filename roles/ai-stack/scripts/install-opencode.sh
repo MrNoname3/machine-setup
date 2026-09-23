@@ -81,7 +81,7 @@ fi
 # opencode reads the key out of this file, because {env:...} does not reach a
 # custom provider's apiKey while {file:...} does. The path is the one named in
 # opencode.json, so the two have to agree.
-KEY_SRC="$REPO_DIR/services/litellm/litellm.env"
+KEY_SRC="$REPO_DIR/services/nginx/nginx.env"
 KEY_DST="$CONF_DIR/ai-stack-key"
 if [ -r "$KEY_SRC" ]; then
   say "gateway key -> $KEY_DST"
@@ -89,9 +89,9 @@ if [ -r "$KEY_SRC" ]; then
     printf '\033[1;36m[dry-run]\033[0m write %s from %s\n' "$KEY_DST" "$KEY_SRC"
   else
     # No trailing newline: the file's whole content becomes the header value.
-    sed -n 's/^LITELLM_MASTER_KEY=//p' "$KEY_SRC" | tr -d '\n' > "$KEY_DST"
+    sed -n 's/^AI_STACK_API_KEY=//p' "$KEY_SRC" | tr -d '\n' > "$KEY_DST"
     chmod 600 "$KEY_DST"
-    [ -s "$KEY_DST" ] || die "no LITELLM_MASTER_KEY in $KEY_SRC"
+    [ -s "$KEY_DST" ] || die "no AI_STACK_API_KEY in $KEY_SRC"
   fi
 else
   warn "no $KEY_SRC — run scripts/setup.sh first, or opencode will get a 401."

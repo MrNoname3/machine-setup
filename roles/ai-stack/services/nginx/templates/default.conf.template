@@ -1,0 +1,40 @@
+# The map key is the whole "Bearer <key>" header value, which overflows the
+# default bucket; nginx refuses to start rather than truncate.
+map_hash_bucket_size 128;
+
+# One key, compared once. map belongs to http context, which is where the
+# image's envsubst output is included from.
+map $http_authorization $ai_auth_ok {
+    default                        0;
+    "Bearer ${AI_STACK_API_KEY}"   1;
+}
+
+server {
+    listen 8080;
+
+    # Audio uploads are multipart and far larger than a chat prompt.
+    client_max_body_size 64m;
+    # A long generation holds the connection open past nginx's own default.
+    proxy_read_timeout 600s;
+    # Token streaming is server-sent events; buffering them defeats streaming.
+    proxy_buffering off;
+
+    # Unauthenticated on purpose: it reveals nothing and a health check needs
+    # no key.
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    # The gateway's own web pages. They cannot be logged into without the
+    # database this stack does not run, so nothing behind them works.
+    location /ui  { return 404; }
+    location /docs { return 404; }
+    location /redoc { return 404; }
+
+    location / {
+        if ($ai_auth_ok = 0) { return 401; }
+        proxy_pass http://litellm.local:4000;
+        proxy_set_header Host $host;
+    }
+}
