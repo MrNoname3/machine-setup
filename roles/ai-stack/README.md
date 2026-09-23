@@ -221,6 +221,30 @@ new values.
 | `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
 | `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — but how much depends on the model's attention architecture, not its size (see below) |
 
+### Why the KV cache is quantised
+
+`OLLAMA_KV_CACHE_TYPE=q8_0` takes roughly 730MB off a 65536-token context on
+this model. On an empty card that is a poor trade — generation drops a few
+percent and nothing needs the room. It is not an empty card: the speech server
+holds about 1.6GB whenever it has transcribed something recently, and the
+remaining headroom is thin enough that a model loading into it spills part of
+itself onto the CPU.
+
+That spill is what the setting is really for. With whisper resident and ollama
+restarting into what is left:
+
+| | f16 | q8_0 |
+|---|---|---|
+| layers on GPU | 92-93% | **all** |
+| load | 10.2 s | **5.8 s** |
+| generation | 131.5 tok/s | **151.4 tok/s** |
+
+So the quantisation is faster in the case that actually happens, and slower
+only in the one where nothing else is loaded (158.0 vs 151.4 tok/s). Watch
+`podman exec ollama ollama ps` for a `CPU/GPU` split in the processor column —
+that split is the thing worth avoiding, and it costs far more than the
+quantisation does.
+
 ### Context cost is architectural, not proportional to model size
 
 Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
