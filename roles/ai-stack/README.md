@@ -3,12 +3,19 @@
 Self-hosted AI services, each a rootless **Podman** container managed by a
 **systemd** user *quadlet* so it survives reboots and starts on its own.
 
-| Service | Serves | Port |
-|---------|--------|------|
-| **[ollama](https://ollama.com)** | Local LLM inference | `127.0.0.1:11434` |
-| **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `127.0.0.1:8080` |
+| Service | Serves | Reachable at |
+|---------|--------|--------------|
+| **[LiteLLM](https://litellm.ai)** | The gateway everything goes through | `127.0.0.1:4000` |
+| **[ollama](https://ollama.com)** | Local LLM inference | `ollama.local:11434` (AI-network) |
+| **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `localai.local:8080` (AI-network) |
 
-Both use the GPU through **Vulkan** rather than ROCm — see [GPU backend](#gpu-backend-vulkan-not-rocm).
+**One port, one key.** ollama and LocalAI publish nothing: they authenticate
+nobody, so they stay on the container network and LiteLLM is the only way in.
+It merges their catalogues, so `/v1/models` lists the language model and both
+speech models together.
+
+The two inference services use the GPU through **Vulkan** rather than ROCm —
+see [GPU backend](#gpu-backend-vulkan-not-rocm).
 
 ---
 
@@ -41,10 +48,9 @@ they take from its `Volume=` lines — so none of them needs an edit.
   quadlet and it runs on CPU.
 - An existing Podman network named `AI-network`
   (`podman network create AI-network`) that other containers on this host also
-  join, so they can reach the services at `ollama.local:11434` and
-  `localai.local:8080`. Not using that setup? Replace `Network=`/`NetworkAlias=`
-  with whatever fits (e.g. `Network=host`, or drop both for Podman's default
-  network).
+  join. The services find each other by alias on it — `ollama.local:11434`,
+  `localai.local:8080`, `litellm.local:4000` — and it is the only way to reach
+  the two that publish no port.
 
 ---
 
@@ -60,10 +66,17 @@ cd ai-stack
 ./scripts/setup.sh
 ```
 
+`setup.sh` writes `services/litellm/litellm.env` from its example on the first
+run. Put a key of your own in it before anything else — the file says how — and
+re-run. Then:
+
 ```bash
-curl -s http://127.0.0.1:11434/api/version   # ollama
-curl -s http://127.0.0.1:8080/v1/models      # LocalAI
+KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
 ```
+
+`scripts/tts.sh` and `scripts/stt.sh` read that key themselves, so they need no
+setting up.
 
 One service at a time: `./scripts/setup.sh ollama`.
 
@@ -109,6 +122,67 @@ variant of each backend gets pulled: with `vulkan` the whisper backend arrives
 as `gpu-vulkan-whisper` (488MB, runs on the GPU). The ROCm equivalent of a
 speech backend is 20GB and, for an 82M-parameter TTS model, slower than the CPU
 build — GPU dispatch overhead outweighs the work.
+
+---
+
+## LiteLLM — the gateway
+
+Every client talks to `127.0.0.1:4000` and sends the master key as
+`Authorization: Bearer <key>`. LiteLLM routes by model name to whichever
+upstream holds it, so one endpoint covers chat, speech-to-text and
+text-to-speech, and `/v1/models` lists all three together.
+
+```bash
+KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
+```
+
+### Why the model names look like that
+
+In `services/litellm/config/config.yaml` each upstream is written
+`model: openai/<name>` with an `api_base`. The `openai/` prefix is what selects
+the generic OpenAI-compatible path; a named provider would ignore `api_base`.
+Writing the provider in a separate `custom_llm_provider` field instead is the
+form that breaks the audio endpoints, so it is not used here.
+
+The documentation's provider list for `/v1/audio/transcriptions` names cloud
+services only. That list is about native integrations, not about what the
+generic path accepts: a self-hosted whisper behind `api_base` transcribes
+through it.
+
+### The admin UI
+
+`/ui`, with `UI_USERNAME` and `UI_PASSWORD` from `litellm.env`. It shows what
+the gateway serves and can send a test request. Creating keys, tracking spend
+and managing users all need a Postgres this stack does not run, so those pages
+stay empty. The Swagger explorer at `/docs` is off, because it would publish
+the whole API surface without a key.
+
+### What does not pass through
+
+The gateway serves OpenAI-shaped routes. ollama's own `/api/*` — `pull`,
+`tags`, `ps`, `delete` — has no equivalent and is not forwarded; those go
+through `podman exec` (see "Managing models").
+
+Adding a model to an upstream is therefore two steps: install it there, then
+name it in `config.yaml` and restart the gateway.
+
+### What streams and what does not
+
+| | streams |
+|---|---|
+| chat completions | **yes** — token by token, through the gateway |
+| text-to-speech | no; the whole file arrives at once |
+| speech-to-text | no |
+
+The speech server accepts `stream=true` on transcriptions and answers in
+server-sent events, but every delta arrives together at the end, at the same
+moment the non-streaming call would have returned — whisper.cpp has nothing to
+emit until it has processed the file. The gateway does not forward those events
+as a stream either. Treat both speech directions as request/response.
+
+This matters for a voice assistant: the wait before audio starts playing is the
+whole generation, so it grows with the length of the answer.
 
 ---
 
@@ -174,20 +248,27 @@ PARAMETER num_ctx 65536
 EOF
 ```
 
-`curl -s localhost:11434/api/ps` reports the `context_length` each loaded model
-actually got, which is the way to check this rather than reading the config.
+`podman exec ollama ollama ps` reports the context each loaded model actually
+got and how much of it sits on the GPU, which is the way to check this rather
+than reading the config.
 
 ### Measuring a change
 
 `scripts/bench.py` reports cold start, generation throughput, time to first
 token, prompt intake and the largest prompt a server accepts. It speaks plain
-`/v1/chat/completions`, so the same run works against either service here or
-against a container started by hand with different settings:
+`/v1/chat/completions`, so the same run works against the gateway or against a
+container started by hand with different settings:
 
 ```bash
-./scripts/bench.py http://127.0.0.1:11434 gpt-oss:20b-ggml
-./scripts/bench.py -g -n 10 http://127.0.0.1:8080 some-model   # throughput only
+KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' services/litellm/litellm.env)
+./scripts/bench.py --key "$KEY" http://127.0.0.1:4000 gpt-oss
+./scripts/bench.py -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ```
+
+To measure an upstream without the gateway in the way, run it from a container
+on the same network: `podman run --rm --network AI-network -v
+"$PWD/scripts:/s:ro" --entrypoint python3 <any-python-image> /s/bench.py -g
+http://ollama.local:11434 gpt-oss:20b-ggml`.
 
 Generation figures move by 10-20% depending on what else holds the GPU at that
 moment, and a model load landing inside a run skews it further, so compare
@@ -195,11 +276,16 @@ medians from runs taken back to back rather than numbers from different days.
 
 ### Managing models
 
+ollama's own API is not published, and the gateway does not forward it — it
+serves OpenAI-shaped routes only. Model management is an administrative job, so
+it goes through the container:
+
 ```bash
-curl -s http://127.0.0.1:11434/api/pull -d '{"model":"<name>","stream":false}'
-curl -s http://127.0.0.1:11434/api/tags
-curl -s -X DELETE http://127.0.0.1:11434/api/delete -d '{"model":"<name>"}'
+podman exec -it ollama ollama <pull|list|ps|rm|run> ...
 ```
+
+A model added here also needs an entry in `services/litellm/config/config.yaml`
+before the gateway will serve it.
 
 Or interactively: `podman exec -it ollama ollama <pull|list|run|rm> ...`.
 
@@ -253,10 +339,11 @@ several print a name and a tab first, so the output stays greppable:
 The endpoints underneath, for anything the wrappers do not cover:
 
 ```bash
-curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
+curl http://127.0.0.1:4000/v1/audio/speech -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
   -d '{"model":"kokoros","voice":"af_heart","input":"Anything here."}' -o out.wav
 
-curl http://127.0.0.1:8080/v1/audio/transcriptions \
+curl http://127.0.0.1:4000/v1/audio/transcriptions -H "Authorization: Bearer $KEY" \
   -F file=@out.wav -F model=whisper-large-q5_0
 ```
 
@@ -326,10 +413,9 @@ headline model when something else wants the same memory.
 
 LocalAI refuses to start when it binds a wildcard address with no
 authentication, which it does inside the container. `localai.env` sets
-`LOCALAI_ALLOW_INSECURE_PUBLIC_BIND=true` because the quadlet publishes the
-port on `127.0.0.1` only — the same exposure ollama has here. Serving anything
-wider means real authentication instead of that line; see
-[SECURITY.md](SECURITY.md).
+`LOCALAI_ALLOW_INSECURE_PUBLIC_BIND=true` because the quadlet publishes no port
+at all: the address is wildcard only within AI-network, and the gateway is what
+authenticates. See [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -408,12 +494,15 @@ at the models this stack serves.
 
 Three things have to hold, and each failed quietly at least once here:
 
-1. **The provider config** points at `http://localhost:11434/v1`. Tracked as
-   `opencode/opencode.json` and symlinked into your opencode config directory.
+1. **The provider config** points at the gateway, `http://127.0.0.1:4000/v1`.
+   Tracked as `opencode/opencode.json` and symlinked into your opencode config
+   directory. Its `apiKey` is `{file:…}` rather than `{env:…}` because
+   substitution from the environment does not reach a custom provider's
+   `apiKey`; the installer writes that file next to the config.
 2. **`@ai-sdk/openai-compatible` must be installed** in that same directory.
    If it isn't, opencode drops the provider without a word and reports
-   `Model not found: ollama/… Did you mean: ollama-cloud?` — which reads like a
-   broken provider and is actually a missing package.
+   `Model not found: ai-stack/… Did you mean: ollama-cloud?` — which reads like
+   a broken provider and is actually a missing package.
 3. **`permission.external_directory: "deny"`** must be set, or a local model
    can read `~/.git-credentials` and print your token — see
    [SECURITY.md](SECURITY.md). The installer verifies this rather than assuming
@@ -472,6 +561,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
+| `services/litellm/config/config.yaml` | ✅ | What the gateway serves and where each model lives. Same on every machine. |
 | `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules / oc-run (`--help` or `-h` on most). `oc-run.sh` is a temporary workaround — see the opencode section. |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
@@ -480,7 +570,7 @@ upstream fixes it, drop the file and call `opencode run` directly.
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
-| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret, just not portable. |
+| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret — except `litellm.env`, which holds the master key. |
 | `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
 | `work/` | ⚠️ dir only | A drop for working files — generated audio, a one-off script, a captured log. The directory is committed, its contents are not. |
 

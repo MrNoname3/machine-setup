@@ -1,0 +1,49 @@
+# Podman Quadlet unit for LiteLLM, the single gateway in front of the others.
+#
+# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
+# service's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=LiteLLM gateway (one OpenAI-compatible endpoint for the stack)
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# Pinned to a stable tag (not :main-latest) so Renovate can propose updates via
+# a PR; apply a bump with `git pull && ./scripts/setup.sh`.
+Image=ghcr.io/berriai/litellm:v1.83.14-stable
+ContainerName=litellm
+# What scripts/status.sh lists. Without it a container started by hand looks
+# the same as one this repo manages.
+Label=ai-stack.service=litellm
+EnvironmentFile=__SERVICE_DIR__/litellm.env
+
+# The only published port in the stack. ollama and localai are reachable over
+# AI-network alone, so this gateway is the one place that authenticates.
+Network=AI-network
+NetworkAlias=litellm.local
+PublishPort=127.0.0.1:4000:4000
+
+# config.yaml names the upstreams by their network aliases and is the same on
+# every machine, so it is committed rather than generated.
+#
+# :z relabels this one directory instead of turning SELinux off for the
+# container, which the other two services do because relabelling gigabytes of
+# models is worse. This is the service reachable from outside, so it keeps its
+# confinement.
+Volume=__SERVICE_DIR__/config:/app/config:z,ro
+
+# Arguments appended to the image's own entrypoint.
+Exec=--config /app/config/config.yaml --port 4000
+
+[Service]
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

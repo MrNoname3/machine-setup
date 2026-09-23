@@ -1,0 +1,42 @@
+# What the gateway serves, and where each model actually lives. Upstreams are
+# named by their AI-network aliases, so this file is the same on every machine.
+#
+# The `openai/` prefix is what makes api_base work: it selects the generic
+# OpenAI-compatible path rather than a named provider integration. Writing the
+# provider in a separate custom_llm_provider field instead breaks the audio
+# endpoints — see README "Why the model names look like that".
+
+model_list:
+  - model_name: gpt-oss
+    litellm_params:
+      model: openai/gpt-oss:20b-ggml
+      api_base: http://ollama.local:11434/v1
+      api_key: "none"
+
+  - model_name: whisper-large-q5_0
+    litellm_params:
+      model: openai/whisper-large-q5_0
+      api_base: http://localai.local:8080/v1
+      api_key: "none"
+    model_info:
+      mode: audio_transcription
+
+  - model_name: kokoros
+    litellm_params:
+      model: openai/kokoros
+      api_base: http://localai.local:8080/v1
+      api_key: "none"
+    model_info:
+      mode: audio_speech
+
+litellm_settings:
+  telemetry: false
+  # Forward a request whose extra parameters an upstream does not know, rather
+  # than rejecting it.
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Both need the Postgres this stack does not run. Off, they are not attempted.
+  store_model_in_db: false
+  disable_spend_logs: true

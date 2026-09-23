@@ -95,11 +95,11 @@ def main():
     ap = argparse.ArgumentParser(
         description="Measure an OpenAI-compatible chat endpoint.",
         epilog="Examples:\n"
-               "  scripts/bench.py http://127.0.0.1:11434 gpt-oss:20b-ggml\n"
-               "  scripts/bench.py -g -n 10 http://127.0.0.1:8080 gpt-oss-20b\n"
-               "  scripts/bench.py -l --context 46000 http://127.0.0.1:11434 gpt-oss:20b-ggml",
+               "  scripts/bench.py --key \"$KEY\" http://127.0.0.1:4000 gpt-oss\n"
+               "  scripts/bench.py -g -n 10 http://127.0.0.1:4000 gpt-oss\n"
+               "  scripts/bench.py -l --context 46000 http://127.0.0.1:4000 gpt-oss",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("url", help="base URL, e.g. http://127.0.0.1:11434")
+    ap.add_argument("url", help="base URL, e.g. http://127.0.0.1:4000")
     ap.add_argument("model", help="model name as the server lists it")
     ap.add_argument("-n", "--runs", type=int, default=5, help="runs per measurement (default 5)")
     ap.add_argument("--context", type=int, default=46000,

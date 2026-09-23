@@ -1,14 +1,15 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "provider": {
-    "ollama": {
+    "ai-stack": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Ollama (local)",
+      "name": "ai-stack (local)",
       "options": {
-        "baseURL": "http://localhost:11434/v1"
+        "baseURL": "http://127.0.0.1:4000/v1",
+        "apiKey": "{file:~/.config/opencode/ai-stack-key}"
       },
       "models": {
-        "gpt-oss:20b-ggml": {
+        "gpt-oss": {
           "name": "GPT OSS 20B"
         }
       }

@@ -77,7 +77,27 @@ else
   run ln -sfn "$SRC" "$DST"
 fi
 
-# --- 2. the provider package ------------------------------------------------
+# --- 2. the gateway key -----------------------------------------------------
+# opencode reads the key out of this file, because {env:...} does not reach a
+# custom provider's apiKey while {file:...} does. The path is the one named in
+# opencode.json, so the two have to agree.
+KEY_SRC="$REPO_DIR/services/litellm/litellm.env"
+KEY_DST="$CONF_DIR/ai-stack-key"
+if [ -r "$KEY_SRC" ]; then
+  say "gateway key -> $KEY_DST"
+  if [ "$DRY" -eq 1 ]; then
+    printf '\033[1;36m[dry-run]\033[0m write %s from %s\n' "$KEY_DST" "$KEY_SRC"
+  else
+    # No trailing newline: the file's whole content becomes the header value.
+    sed -n 's/^LITELLM_MASTER_KEY=//p' "$KEY_SRC" | tr -d '\n' > "$KEY_DST"
+    chmod 600 "$KEY_DST"
+    [ -s "$KEY_DST" ] || die "no LITELLM_MASTER_KEY in $KEY_SRC"
+  fi
+else
+  warn "no $KEY_SRC — run scripts/setup.sh first, or opencode will get a 401."
+fi
+
+# --- 3. the provider package ------------------------------------------------
 # opencode resolves a provider's "npm" field from its own config directory. If
 # the package is not there the provider is dropped silently.
 PKG="@ai-sdk/openai-compatible"
@@ -97,7 +117,7 @@ fi
 
 [ "$DRY" -eq 0 ] || { say "Dry run complete."; exit 0; }
 
-# --- 3. verify --------------------------------------------------------------
+# --- 4. verify --------------------------------------------------------------
 # Read the rule back from what is actually installed, not from the repo copy.
 perm=$(python3 - "$DST" <<'PY' 2>/dev/null || true
 import json,sys

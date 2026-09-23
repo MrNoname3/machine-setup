@@ -20,13 +20,14 @@ Options:
   -f FMT     mp3, opus, aac, flac, wav or pcm (default: mp3)
   -v VOICE   voice (default: \$TTS_VOICE, else af_heart)
   -m MODEL   model (default: \$TTS_MODEL, else kokoros)
-  -u URL     API base URL (default: \$TTS_URL, else http://127.0.0.1:8080/v1)
+  -u URL     API base URL (default: \$TTS_URL, else http://127.0.0.1:4000/v1)
   -l         list the models this server has, then exit
   -h         show this help and exit
 
 Environment:
   TTS_URL, TTS_MODEL, TTS_VOICE   defaults for -u, -m and -v
-  LOCALAI_API_KEY                 sent as a bearer token when set
+  AI_STACK_API_KEY                bearer token; read from
+                                  services/litellm/litellm.env when unset
 
 Examples:
   $SELF -o welcome.mp3 "Dinner is ready."
@@ -37,7 +38,7 @@ EOF
 
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
-URL="${TTS_URL:-http://127.0.0.1:8080/v1}"
+URL="${TTS_URL:-http://127.0.0.1:4000/v1}"
 MODEL="${TTS_MODEL:-kokoros}"
 VOICE="${TTS_VOICE:-af_heart}"
 OUT=""
@@ -61,8 +62,16 @@ shift $((OPTIND - 1))
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
+# The gateway wants a key. Read it out of the service's env file when the
+# environment does not carry one, so the script works straight after setup.sh.
+if [ -z "${AI_STACK_API_KEY:-}" ]; then
+  key_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/services/litellm/litellm.env"
+  [ -r "$key_file" ] &&
+    AI_STACK_API_KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' "$key_file")
+fi
+
 auth=()
-[ -n "${LOCALAI_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $LOCALAI_API_KEY")
+[ -n "${AI_STACK_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $AI_STACK_API_KEY")
 
 if [ -n "${LIST:-}" ]; then
   curl -sf --max-time 10 "${auth[@]}" "$URL/models" \

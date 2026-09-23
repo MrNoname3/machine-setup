@@ -1,20 +1,20 @@
 # Security
 
-## No secrets in this repo
+## One door, and it is locked
 
-Unlike some of the other container repos here, `ollama.env` holds only
-per-machine performance tuning (max loaded models, parallelism, load timeout)
-— no tokens or credentials. It's gitignored because it's machine-specific
-(VRAM/RAM-dependent), not because it's sensitive.
+`litellm` is the only service that publishes a port. ollama and LocalAI have no
+authentication of their own — anyone who reaches them can run, pull and delete
+models — so they are reachable over the `AI-network` container network alone,
+and every client goes through the gateway with a bearer token.
 
-## The real risk: the Ollama API has no authentication
+That token is `LITELLM_MASTER_KEY` in `services/litellm/litellm.env`. Unlike
+the other services' env files, **that one is a secret**: it is the whole of the
+access control. It is gitignored, and `setup.sh` writes it from the example on
+first run so an unset key fails loudly rather than silently allowing everything.
 
-Anyone who can reach `127.0.0.1:11434` can pull, run, and delete models, and
-submit arbitrary prompts — there is no login, no API key, no request signing.
-`ollama.container` binds the port to `127.0.0.1` only, so by default this is
-contained to processes already running on this machine. If you ever widen
-`PublishPort` beyond loopback, put something in front of it first — a reverse
-proxy with auth, a VPN/tailnet, or at minimum firewall rules.
+The gateway is published on `127.0.0.1` only. Widening it to the LAN needs TLS
+as well — the token crosses the network in the clear otherwise — and the two
+upstreams must stay unpublished, or the authentication is simply bypassed.
 
 ## A local model with a shell will read your credentials if you ask it to
 
@@ -47,6 +47,10 @@ printed the token in plaintext. Enforcement has to come from the runner:
 Keep the token's scopes as narrow as the work needs — this one is
 `write:repository`, so even a leak buys no access to user data or issues — and
 rotate it if it is ever printed.
+
+The same reasoning applies to the gateway key: `install-opencode.sh` writes it
+to a file next to opencode's config with mode 600, because opencode cannot read
+it from the environment.
 
 ## Reporting a vulnerability
 

@@ -17,13 +17,14 @@ a tab, so the output stays greppable.
 Options:
   -m MODEL   model (default: \$STT_MODEL, else whisper-large-q5_0)
   -g LANG    language hint, e.g. 'en' (default: let the model detect it)
-  -u URL     API base URL (default: \$STT_URL, else http://127.0.0.1:8080/v1)
+  -u URL     API base URL (default: \$STT_URL, else http://127.0.0.1:4000/v1)
   -j         print the server's full JSON (segments, timings) instead of text
   -h         show this help and exit
 
 Environment:
   STT_URL, STT_MODEL   defaults for -u and -m
-  LOCALAI_API_KEY      sent as a bearer token when set
+  AI_STACK_API_KEY     bearer token; read from services/litellm/litellm.env
+                       when unset
 
 Examples:
   $SELF recording.mp3
@@ -34,7 +35,7 @@ EOF
 
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
-URL="${STT_URL:-http://127.0.0.1:8080/v1}"
+URL="${STT_URL:-http://127.0.0.1:4000/v1}"
 MODEL="${STT_MODEL:-whisper-large-q5_0}"
 LANG_HINT=""
 JSON=0
@@ -56,8 +57,16 @@ shift $((OPTIND - 1))
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
+# The gateway wants a key. Read it out of the service's env file when the
+# environment does not carry one, so the script works straight after setup.sh.
+if [ -z "${AI_STACK_API_KEY:-}" ]; then
+  key_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/services/litellm/litellm.env"
+  [ -r "$key_file" ] &&
+    AI_STACK_API_KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' "$key_file")
+fi
+
 auth=()
-[ -n "${LOCALAI_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $LOCALAI_API_KEY")
+[ -n "${AI_STACK_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $AI_STACK_API_KEY")
 
 lang=()
 [ -n "$LANG_HINT" ] && lang=(-F "language=$LANG_HINT")

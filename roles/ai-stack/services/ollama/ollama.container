@@ -28,9 +28,9 @@ EnvironmentFile=__SERVICE_DIR__/ollama.env
 # (podman network create AI-network) — see README "Prerequisites".
 Network=AI-network
 NetworkAlias=ollama.local
-# Loopback-only: the API has no authentication (see SECURITY.md). Widening
-# this needs something in front of it.
-PublishPort=127.0.0.1:11434:11434
+# No published port: the API has no authentication of its own, so it is
+# reachable over AI-network only and the litellm gateway is what clients talk
+# to. See SECURITY.md.
 
 Volume=__SERVICE_DIR__/data:/root/.ollama:U,z
 
