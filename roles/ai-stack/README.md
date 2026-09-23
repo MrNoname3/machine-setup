@@ -161,22 +161,35 @@ variant ships no modules, and `ngx_http_js_module` is one of them.
 Managing models is administration, and this is the door that will one day face
 the LAN, so it stays on `podman exec` (see "Managing models").
 
-### What streams and what does not
+### Streaming
 
-| | streams |
-|---|---|
-| chat completions | **yes** — token by token |
-| speech-to-text | the events pass through intact, but they all arrive at the end |
-| text-to-speech | no; the whole file arrives at once |
+All three endpoints stream, and nginx forwards each one untouched.
 
-kokoros returns the whole file in one piece: first byte and last arrive
-together. whisper accepts `stream=true` and answers in server-sent events,
-which nginx forwards untouched — but every delta arrives at the same moment the
-non-streaming call would have returned, because it has nothing to emit until it
-has processed the file.
+**Chat completions** stream token by token on `"stream": true`, as usual.
 
-For a voice assistant this means the wait before audio starts playing is the
-whole generation, and it grows with the length of the answer.
+**Speech-to-text** streams on `stream=true`, in server-sent events carrying
+`transcript.text.delta`. whisper works through the audio a window at a time, so
+that is the granularity: on a long recording the first text arrives roughly
+half way through, and the rest follows steadily. A clip short enough to fit one
+window has nothing to stream and arrives in a single event, which is not a
+failure.
+
+**Text-to-speech** streams on `"stream": true`, and this is the one worth
+knowing about, because the default is not obvious:
+
+| | first audio | complete |
+|---|---|---|
+| default | at the end | one mp3 |
+| `"stream": true` | as synthesis proceeds | sooner than the default |
+
+Streaming also **ignores `response_format` and emits WAV/PCM**, since the
+container formats want a header the encoder cannot write until it knows the
+length. So a player that consumes bytes as they arrive wants `"stream": true`,
+and something that wants an `.mp3` on disk wants the default — which is why
+`scripts/tts.sh` does not pass it.
+
+For a voice assistant, use it: the wait before audio starts otherwise grows
+with the length of the answer.
 
 ### Why there is no gateway process
 
