@@ -31,7 +31,8 @@ Usage:
   gitea-api ci [status]                     latest CI run (repo auto-detected)
   gitea-api ci log [full]                   its failing job's log (tail by default)
   gitea-api ci rerun                        re-run the failed jobs
-    …each optionally takes owner/repo, in any position (e.g. `ci owner/repo log`).
+  gitea-api ci all                          one line per repository the token can see
+    …the others optionally take owner/repo, in any position (e.g. `ci owner/repo log`).
 
 Host resolution, in order:
   1. $GITEA_HOST
@@ -138,6 +139,45 @@ api() {
   esac
 }
 
+# `ci all`: one line per repository the token can see, so "check my repos" is
+# one command. Lists via /repos/search, which the repo token can read without
+# read:user (the scope `repo list` is refused without).
+ci_all() {
+  local page=1 all="" chunk repo line
+  IFS= read -r -d '' PY_NAMES <<'PY' || true
+import json,sys
+r = json.load(sys.stdin)
+a = r["data"] if isinstance(r, dict) else r
+print("\n".join(sorted((x["full_name"] for x in a), key=str.lower)))
+PY
+  IFS= read -r -d '' PY_LINE <<'PY' || true
+import json,sys
+r = json.load(sys.stdin)
+runs = r.get("workflow_runs") if isinstance(r, dict) else None
+if runs is None:
+    print("error"); sys.exit(0)
+if not runs:
+    print("no CI runs"); sys.exit(0)
+x = runs[0]
+c = x.get("conclusion") or x.get("status")
+state = "OK" if c == "success" else (c if c else x.get("status"))
+wf = x["path"].replace("@refs/heads/", "@").replace("@refs/pull/", "@pr/").replace("@refs/tags/", "@")
+print("#%-5s %-8s %s" % (x["run_number"], state, wf))
+PY
+  while :; do
+    chunk=$(api GET "/repos/search?limit=100&page=$page" | python3 -c "$PY_NAMES")
+    [ -n "$chunk" ] || break
+    all+="$chunk"$'\n'
+    [ "$(printf '%s\n' "$chunk" | wc -l)" -lt 100 ] && break
+    page=$((page + 1))
+  done
+  printf '%s' "$all" | while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    line=$(api GET "/repos/$repo/actions/runs?limit=1" | python3 -c "$PY_LINE")
+    printf '%-24s %s\n' "${repo##*/}" "$line"
+  done
+}
+
 # --- main ------------------------------------------------------------------
 [ $# -gt 0 ] || { usage; exit 0; }
 case "$1" in -h|--help|help) usage; exit 0 ;; esac
@@ -196,12 +236,17 @@ case "$1" in
     sub=status; full=0; repo=""
     for a in "$@"; do
       case "$a" in
-        status|log|rerun) sub="$a" ;;
+        status|log|rerun|all) sub="$a" ;;
         full) full=1 ;;
         */*)  repo="$a" ;;
-        *)    die "unexpected argument '$a' (use: ci [status|log|rerun] [full] [owner/repo])" ;;
+        *)    die "unexpected argument '$a' (use: ci [status|log|rerun|all] [full] [owner/repo])" ;;
       esac
     done
+    if [ "$sub" = all ]; then
+      [ -z "$repo" ] || die "ci all takes no owner/repo — it lists every repository the token can see"
+      ci_all
+      exit 0
+    fi
     repo="${repo:-$(detect_repo)}"
     # Python snippets live in variables: a heredoc piped to `python3 -` would
     # take over stdin, leaving no way to feed it the JSON.

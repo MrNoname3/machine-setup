@@ -46,10 +46,13 @@ subcommand:
 gitea-api ci                       # latest run: status, conclusion, branch, title, url
 gitea-api ci log [full]            # the failing job's log, tail (add `full` for all)
 gitea-api ci rerun                 # re-run the failed jobs
+gitea-api ci all                   # one line per repository you can see
 gitea-api ci <owner/repo>          # specific repo, no subcommand needed
 gitea-api ci log <owner/repo>      # another repo's failing log
 gitea-api ci full <owner/repo> log # order does not matter
 ```
+
+`ci all` is the one-command answer to "check my repos' CI". Repositories whose latest run failed show the failing workflow; repos with no Actions show `no CI runs`.
 
 **Read the log before guessing at a cause.** The failing command and its
 output are in there; a guessed diagnosis is worse than none.
