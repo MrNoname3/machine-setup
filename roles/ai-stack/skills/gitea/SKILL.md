@@ -38,12 +38,17 @@ gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 ## CI / Actions
 
 Start here — no ids, paths or URLs needed. Inside a checkout the repository is
-taken from `origin`; elsewhere append `owner/repo`:
+taken from `origin`; for another repo (or outside a checkout) pass
+`owner/repo` — it may appear in any argument position, before or after the
+subcommand:
 
 ```bash
-gitea-api ci              # latest run: status, conclusion, branch, title, url
-gitea-api ci log          # the failing job's log, tail (add `full` for all)
-gitea-api ci rerun        # re-run the failed jobs
+gitea-api ci                       # latest run: status, conclusion, branch, title, url
+gitea-api ci log [full]            # the failing job's log, tail (add `full` for all)
+gitea-api ci rerun                 # re-run the failed jobs
+gitea-api ci <owner/repo>          # specific repo, no subcommand needed
+gitea-api ci log <owner/repo>      # another repo's failing log
+gitea-api ci full <owner/repo> log # order does not matter
 ```
 
 **Read the log before guessing at a cause.** The failing command and its

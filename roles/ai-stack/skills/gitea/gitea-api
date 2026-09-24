@@ -31,7 +31,7 @@ Usage:
   gitea-api ci [status]                     latest CI run (repo auto-detected)
   gitea-api ci log [full]                   its failing job's log (tail by default)
   gitea-api ci rerun                        re-run the failed jobs
-    …each accepts an optional owner/repo when outside a checkout.
+    …each optionally takes owner/repo, in any position (e.g. `ci owner/repo log`).
 
 Host resolution, in order:
   1. $GITEA_HOST
@@ -190,12 +190,13 @@ case "$1" in
   ci)
     # One-step CI answers. Repo defaults to the current checkout's origin, so
     # "why did CI fail" needs no ids, paths or URLs from the caller.
-    sub="${2:-status}"
-    shift 2 2>/dev/null || shift $#
-    # Remaining args, in any order: `full` and/or owner/repo.
-    full=0; repo=""
+    shift
+    # Everything after `ci`, in any order: the action, `full`, and/or
+    # owner/repo. Repo may lead, so `ci <owner/repo>` needs no subcommand.
+    sub=status; full=0; repo=""
     for a in "$@"; do
       case "$a" in
+        status|log|rerun) sub="$a" ;;
         full) full=1 ;;
         */*)  repo="$a" ;;
         *)    die "unexpected argument '$a' (use: ci [status|log|rerun] [full] [owner/repo])" ;;
