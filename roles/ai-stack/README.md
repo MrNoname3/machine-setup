@@ -67,17 +67,16 @@ cd ai-stack
 ./scripts/setup.sh
 ```
 
-`setup.sh` writes `services/nginx/nginx.env` from its example on the first run.
-Put a key of your own in it before anything else — the file says how — and
-re-run. Then:
+nginx starts with no keys and refuses everything until it has some. Give the
+command-line scripts theirs:
 
 ```bash
-KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
-curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
+./scripts/api-key.sh new cli
+curl -s -H "Authorization: Bearer $(./scripts/api-key.sh cli)" http://127.0.0.1:4000/v1/models
 ```
 
-`scripts/tts.sh` and `scripts/stt.sh` read that key themselves, so they need no
-setting up.
+`scripts/tts.sh` and `scripts/stt.sh` take the `cli` key themselves, and
+`scripts/install-opencode.sh` creates one named `opencode`.
 
 One service at a time: `./scripts/setup.sh ollama`.
 
@@ -133,17 +132,37 @@ path: `/v1/audio/*` is the speech server, everything else is ollama. The two
 never serve the same route, so nothing has to read a model name out of a
 request body.
 
-```bash
-KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
-curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/models
+`services/nginx/conf/nginx.conf` is the whole of it. It replaces the image's
+own rather than adding to `conf.d`, because `load_module` is only legal in the
+main context.
+
+### One key per client
+
+Each client has its own key, so one that leaks or is retired is revoked without
+touching the rest, and the access log names who asked:
+
+```console
+172.168.21.5 opencode [24/Sep/2026:16:23:09 +0000] "POST /v1/chat/completions HTTP/1.1" 200 …
+172.168.21.5 cli      [24/Sep/2026:16:23:20 +0000] "POST /v1/audio/speech HTTP/1.1" 200 …
 ```
 
-`services/nginx/templates/nginx.conf.template` is the whole of it. The image
-runs `envsubst` over the templates at startup, which is how the key reaches the
-config without being written into a file; `NGINX_ENVSUBST_FILTER` keeps that
-substitution away from nginx's own `$host` and `$http_authorization`, and
-`NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx` is needed because the template is a
-whole `nginx.conf` — `load_module` is only legal in the main context.
+```bash
+./scripts/api-key.sh new homeassistant    # prints the new key
+./scripts/api-key.sh homeassistant        # prints it again later
+./scripts/api-key.sh list
+./scripts/api-key.sh revoke homeassistant
+```
+
+The keys live in `services/nginx/keys/clients.map`, gitignored, one
+`"Bearer <key>" <name>;` line each, and nginx pulls that file into the `map`
+that decides who a request belongs to. A header that matches no line maps to
+an empty name, and an empty name is refused.
+
+nginx reads the file only at startup and on reload, and a reload hands over to
+new workers asynchronously, so a revoked key keeps working for about a tenth of
+a second after nginx has been told. `api-key.sh` therefore does not return
+until the gateway answers the way it should: 200 for a new key, 401 for a
+revoked one.
 
 ### What njs answers
 
@@ -342,7 +361,7 @@ token, prompt intake and the largest prompt a server accepts. It speaks plain
 container started by hand with different settings:
 
 ```bash
-KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' services/nginx/nginx.env)
+KEY=$(./scripts/api-key.sh cli)
 ./scripts/bench.py --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ./scripts/bench.py -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ```
@@ -621,9 +640,10 @@ hangs it until the timeout fires.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `services/nginx/templates/*.template` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
+| `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
+| `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
 | `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, and the health check that covers all three services. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
@@ -631,7 +651,7 @@ hangs it until the timeout fires.
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
-| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret — except `nginx.env`, which holds the one key that guards the stack. |
+| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret. |
 | `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
 | `work/` | ⚠️ dir only | A drop for working files — generated audio, a one-off script, a captured log. The directory is committed, its contents are not. |
 

@@ -77,24 +77,26 @@ else
   run ln -sfn "$SRC" "$DST"
 fi
 
-# --- 2. the gateway key -----------------------------------------------------
-# opencode reads the key out of this file, because {env:...} does not reach a
+# --- 2. the API key ---------------------------------------------------------
+# opencode reads its key out of this file, because {env:...} does not reach a
 # custom provider's apiKey while {file:...} does. The path is the one named in
-# opencode.json, so the two have to agree.
-KEY_SRC="$REPO_DIR/services/nginx/nginx.env"
+# opencode.json, so the two have to agree. opencode gets a key of its own, so
+# revoking it leaves every other client working.
 KEY_DST="$CONF_DIR/ai-stack-key"
-if [ -r "$KEY_SRC" ]; then
-  say "gateway key -> $KEY_DST"
-  if [ "$DRY" -eq 1 ]; then
-    printf '\033[1;36m[dry-run]\033[0m write %s from %s\n' "$KEY_DST" "$KEY_SRC"
-  else
-    # No trailing newline: the file's whole content becomes the header value.
-    sed -n 's/^AI_STACK_API_KEY=//p' "$KEY_SRC" | tr -d '\n' > "$KEY_DST"
-    chmod 600 "$KEY_DST"
-    [ -s "$KEY_DST" ] || die "no AI_STACK_API_KEY in $KEY_SRC"
-  fi
+KEY_TOOL="$SCRIPT_DIR/api-key.sh"
+if key=$("$KEY_TOOL" opencode 2>/dev/null); then
+  say "API key 'opencode' -> $KEY_DST"
+elif [ "$DRY" -eq 1 ]; then
+  say "would create API key 'opencode'"
 else
-  warn "no $KEY_SRC — run scripts/setup.sh first, or opencode will get a 401."
+  say "creating API key 'opencode'"
+  key=$("$KEY_TOOL" new opencode) || die "could not create a key for opencode"
+fi
+if [ "$DRY" -eq 1 ]; then
+  printf '\033[1;36m[dry-run]\033[0m write %s\n' "$KEY_DST"
+else
+  # No trailing newline: the file's whole content becomes the header value.
+  (umask 077; printf '%s' "$key" > "$KEY_DST")
 fi
 
 # --- 3. the provider package ------------------------------------------------

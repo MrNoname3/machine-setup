@@ -12,6 +12,9 @@ services/*/models/
 services/*/backends/
 services/*/configuration/
 
+# One API key per client. The keys are the whole of the stack's access control.
+services/nginx/keys/
+
 # --- Local / tooling junk ---
 .claude/
 *.log

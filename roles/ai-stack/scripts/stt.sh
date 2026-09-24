@@ -23,8 +23,8 @@ Options:
 
 Environment:
   STT_URL, STT_MODEL   defaults for -u and -m
-  AI_STACK_API_KEY     bearer token; read from services/nginx/nginx.env
-                       when unset
+  AI_STACK_API_KEY     bearer token; the 'cli' key from api-key.sh when
+                       unset
 
 Examples:
   $SELF recording.mp3
@@ -57,12 +57,10 @@ shift $((OPTIND - 1))
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
-# The gateway wants a key. Read it out of the service's env file when the
-# environment does not carry one, so the script works straight after setup.sh.
+# nginx wants a key. Take this script's own from api-key.sh when the
+# environment does not carry one, so it works with no arguments.
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  key_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/services/nginx/nginx.env"
-  [ -r "$key_file" ] &&
-    AI_STACK_API_KEY=$(sed -n 's/^AI_STACK_API_KEY=//p' "$key_file")
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
 fi
 
 auth=()

@@ -7,10 +7,12 @@ authentication of their own — anyone who reaches them can run, pull and delete
 models — so they are reachable over the `AI-network` container network alone,
 and every client arrives through nginx with a bearer token.
 
-That token is `AI_STACK_API_KEY` in `services/nginx/nginx.env`. Unlike the
-other services' env files, **that one is a secret**: it is the whole of the
-access control. It is gitignored, and `setup.sh` writes it from the example on
-first run so an unset key fails loudly rather than silently allowing everything.
+Each client has a token of its own, in `services/nginx/keys/clients.map`,
+written by `scripts/api-key.sh`. **That file is the whole of the access
+control.** It is gitignored and mode 600, and nginx starts with none of it, so a
+fresh install refuses every request rather than allowing any. Revoking one
+client's token leaves the others working, and the access log names the client
+behind every request.
 
 nginx also refuses `/api/*`, which is ollama's own management API: a key that
 can answer prompts should not also be a key that can delete a model. That is
@@ -53,7 +55,7 @@ Keep the token's scopes as narrow as the work needs — this one is
 `write:repository`, so even a leak buys no access to user data or issues — and
 rotate it if it is ever printed.
 
-The same reasoning applies to the stack key: `install-opencode.sh` writes it
+The same reasoning applies to opencode's token: `install-opencode.sh` writes it
 to a file next to opencode's config with mode 600, because opencode cannot read
 it from the environment.
 
