@@ -126,13 +126,16 @@ build — GPU dispatch overhead outweighs the work.
 ---
 ## nginx — the front door
 
-Every client talks to `127.0.0.1:4000` and sends the key as
-`Authorization: Bearer <key>`. nginx checks it and picks the upstream from the
+A client on this machine talks to `127.0.0.1:4000`, one on the LAN to `:8443`
+over TLS (see "LAN access"). Either way it sends its key as
+`Authorization: Bearer <key>`, and nginx checks it and picks the upstream from the
 path: `/v1/audio/*` is the speech server, everything else is ollama. The two
 never serve the same route, so nothing has to read a model name out of a
 request body.
 
-`services/nginx/conf/nginx.conf` is the whole of it. It replaces the image's
+`services/nginx/conf/` is the whole of it: `nginx.conf` with the two
+listeners, and `routes.conf` holding the routes both of them include, so the
+loopback and the LAN side cannot drift apart. `nginx.conf` replaces the image's
 own rather than adding to `conf.d`, because `load_module` is only legal in the
 main context.
 
@@ -163,6 +166,45 @@ new workers asynchronously, so a revoked key keeps working for about a tenth of
 a second after nginx has been told. `api-key.sh` therefore does not return
 until the gateway answers the way it should: 200 for a new key, 401 for a
 revoked one.
+
+### LAN access
+
+Port 8443 takes TLS only, and only from a machine holding a client certificate
+issued by this stack's own CA. The key is still required on top: the
+certificate says which machine connects, the key which client on it is asking,
+and the access log records both.
+
+```bash
+./scripts/tls.sh init            # once: the CA, the server certificate, the listener
+./scripts/tls.sh new laptop      # prints the directory holding the client's files
+./scripts/api-key.sh new laptop
+```
+
+The client needs the three files from that directory — `client.crt` and
+`client.key` to prove who it is, `ca.crt` to check it reached this machine —
+and the key:
+
+```bash
+curl --cacert ca.crt --cert client.crt --key client.key \
+     -H "Authorization: Bearer <key>" https://<this-machine>:8443/v1/models
+```
+
+| | answer |
+|---|---|
+| plain HTTP, or TLS without a certificate | 400 |
+| a certificate this CA did not issue | 400 |
+| an issued certificate that has been revoked | 403 |
+| a valid certificate, no key | 401 |
+
+Nothing has to be installed on the client, since the CA certificate travels
+with it and is only used by it. Revoking one certificate — `tls.sh revoke
+laptop` — leaves every other one working, and needs no CRL: nginx accepts a
+certificate only when its serial is listed in `services/nginx/tls/clients.map`.
+
+The CA's private key lives in `services/nginx/ca/`, which is not mounted into
+the container. `tls.sh server` issues the server certificate again when this
+machine's address changes; it names the hostname and every address the machine
+has at the time.
 
 ### What njs answers
 
@@ -640,10 +682,11 @@ hangs it until the timeout fires.
 |------|-----------|-------|
 | `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
-| `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
+| `services/nginx/conf/` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
+| `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. |
+| `services/nginx/tls/`, `services/nginx/ca/` | ❌ gitignored | The LAN listener's certificates, and the CA that signs them, written by `scripts/tls.sh`. Only `tls/` is mounted. |
 | `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, and the health check that covers all three services. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / bench / api-key / tls, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |

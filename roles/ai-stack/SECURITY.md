@@ -18,9 +18,16 @@ nginx also refuses `/api/*`, which is ollama's own management API: a key that
 can answer prompts should not also be a key that can delete a model. That is
 reached through `podman exec` instead, which needs an account on this machine.
 
-nginx is published on `127.0.0.1` only. Widening it to the LAN needs TLS as
-well — the token crosses the network in the clear otherwise — and the two
-services behind it must stay unpublished, or the authentication is simply
+nginx listens in two places. `127.0.0.1:4000` is plain HTTP and needs only the
+key, since nothing leaves the machine. `:8443` faces the LAN and speaks TLS
+only, and on top of the key it demands a client certificate issued by the
+stack's own CA and still listed as accepted — so a key that leaks is useless
+from a machine without a certificate, and a certificate that leaks is useless
+without a key.
+
+The CA's private key stays in `services/nginx/ca/`, outside the container: the
+process facing the network can check certificates but never issue one. The
+two services behind nginx must stay unpublished, or all of this is simply
 bypassed.
 
 ## A local model with a shell will read your credentials if you ask it to

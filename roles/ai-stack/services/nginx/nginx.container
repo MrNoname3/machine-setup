@@ -24,15 +24,19 @@ Label=ai-stack.service=nginx
 
 Network=AI-network
 NetworkAlias=nginx.local
-# The stack's only published port. Everything behind it authenticates nobody,
-# so widening this without the TLS discussed in SECURITY.md sends the key in
-# the clear.
+# Loopback: plain HTTP and a key. Everything behind nginx authenticates nobody,
+# so this one stays on 127.0.0.1.
 PublishPort=127.0.0.1:4000:8080
+# LAN: TLS, and a client certificate on top of the key. See README "LAN access".
+PublishPort=8443:8443
 
 Volume=__SERVICE_DIR__/conf:/etc/nginx/ai:Z,ro
 Volume=__SERVICE_DIR__/js:/etc/nginx/js:Z,ro
 # One key per client, gitignored and written by scripts/api-key.sh.
 Volume=__SERVICE_DIR__/keys:/etc/nginx/keys:Z,ro
+# The server certificate and the CA's public half, written by scripts/tls.sh.
+# The CA's private key stays out of the container, in ca/.
+Volume=__SERVICE_DIR__/tls:/etc/nginx/tls:Z,ro
 
 # Our nginx.conf, not the image's: load_module has to be in the main context.
 Exec=nginx -c /etc/nginx/ai/nginx.conf -g "daemon off;"

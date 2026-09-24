@@ -14,6 +14,9 @@ services/*/configuration/
 
 # One API key per client. The keys are the whole of the stack's access control.
 services/nginx/keys/
+# The LAN listener's certificates, and the CA that signs them.
+services/nginx/tls/
+services/nginx/ca/
 
 # --- Local / tooling junk ---
 .claude/
