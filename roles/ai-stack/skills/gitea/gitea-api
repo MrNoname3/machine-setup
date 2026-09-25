@@ -132,10 +132,9 @@ api() {
   status="${out##*$'\n'}"
   out="${out%$'\n'*}"
 
-  scrub "$out"; echo
   case "$status" in
-    2*) return 0 ;;
-    *)  die "HTTP $status" ;;
+    2*)  scrub "$out"; echo; return 0 ;;
+    *)   scrub "$out" >&2; echo >&2; die "HTTP $status" ;;
   esac
 }
 
