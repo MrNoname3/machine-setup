@@ -253,6 +253,9 @@ case "$1" in
             *)      limit="$a" ;;
           esac
         done
+        # It goes into the request URL, so nothing but digits gets that far.
+        [[ "$limit" =~ ^[1-9][0-9]*$ ]] ||
+          die "LIMIT must be a positive whole number, got '$limit'"
         if [ "$json" = 1 ]; then
           emit_repo_array "$limit"
         else
