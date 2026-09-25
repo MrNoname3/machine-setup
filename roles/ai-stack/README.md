@@ -6,14 +6,13 @@ Self-hosted AI services, each a rootless **Podman** container managed by a
 | Service | Serves | Reachable at |
 |---------|--------|--------------|
 | **[nginx](https://nginx.org)** | The front door: authentication, routing, later TLS | `127.0.0.1:4000` |
-| **[ollama](https://ollama.com)** | Local LLM inference | `ollama.local:11434` (AI-network) |
+| **[ollama](https://ollama.com)** | Local LLM inference, image understanding included | `ollama.local:11434` (AI-network) |
 | **[LocalAI](https://localai.io)** | Speech-to-text and text-to-speech | `localai.local:8080` (AI-network) |
 
 **One port, one key.** Only nginx publishes anything; the two behind it
 authenticate nobody and are reachable over the container network alone. nginx
 checks the key and picks the upstream from the path, and serves a `/v1/models`
-built out of both, so the language model and the speech models appear in one
-listing.
+built out of both, so every model of either appears in one listing.
 
 The two inference services use the GPU through **Vulkan** rather than ROCm —
 see [GPU backend](#gpu-backend-vulkan-not-rocm).
@@ -352,6 +351,39 @@ EOF
 `podman exec ollama ollama ps` reports the context each loaded model actually
 got and how much of it sits on the GPU, which is the way to check this rather
 than reading the config.
+
+### The vision model
+
+`gemma4:12b-it-q8_0` answers questions about images: the same
+`/v1/chat/completions`, with an `image_url` part in the message, a `data:` URI
+carrying the picture. gpt-oss has no vision, so this is a second model rather
+than a replacement, and ollama swaps between the two as requests ask for them.
+
+It was picked for being the strongest model that fits on this card whole. The
+27-31B vision models are 17-20GB even at Q4; of those that fit, Gemma 4 12B and
+Qwen3.5 9B score within a point of each other on MMMU-Pro, and side by side on
+the same images Gemma was the more consistent. Q8 rather than Q4, since the
+card has the room. Its context is baked in the same way as gpt-oss's:
+
+```bash
+podman exec ollama sh -c "printf 'FROM gemma4:12b-it-q8_0\nPARAMETER num_ctx 65536\n' \
+  > /tmp/Modelfile && ollama create gemma4:12b-it-q8_0 -f /tmp/Modelfile"
+```
+
+Gemma's sliding-window attention keeps the cache small: 64k costs about 0.6GB
+of VRAM over the 4096 default, and the model still sits wholly on the GPU.
+
+```bash
+curl http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' -d '{"model": "gemma4:12b-it-q8_0",
+  "messages": [{"role": "user", "content": [
+    {"type": "text", "text": "What is in this picture?"},
+    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,'"$(base64 -w0 photo.jpg)"'"}}]}]}'
+```
+
+It thinks before it answers; `"reasoning_effort": "low"` shortens that. In
+opencode it is the second model of the provider, and takes images through
+`opencode run ... -f picture.png` or a paste.
 
 ### Measuring a change
 

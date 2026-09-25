@@ -11,6 +11,11 @@
       "models": {
         "gpt-oss:20b-ggml": {
           "name": "GPT OSS 20B"
+        },
+        "gemma4:12b-it-q8_0": {
+          "name": "Gemma 4 12B (vision)",
+          "attachment": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] }
         }
       }
     }
