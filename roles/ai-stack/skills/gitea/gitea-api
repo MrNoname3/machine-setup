@@ -152,7 +152,7 @@ api() {
 # one command. /repos/search needs no read:user (the scope `repo list` falls
 # back from), so a repo-only token sees the whole farm.
 ci_all() {
-  local page=1 all="" chunk repo line resp
+  local page=1 per=50 all="" chunk repo line resp
   IFS= read -r -d '' PY_NAMES <<'PY' || true
 import json,sys
 r = json.load(sys.stdin)
@@ -173,13 +173,15 @@ state = "OK" if c == "success" else (c if c else x.get("status"))
 wf = x["path"].replace("@refs/heads/", "@").replace("@refs/pull/", "@pr/").replace("@refs/tags/", "@")
 print("#%-5s %-8s %s" % (x["run_number"], state, wf))
 PY
+  # The server caps a page at its own maximum whatever limit is asked for, so
+  # a short page proves nothing; only an empty one ends the listing.
   while :; do
-    chunk=$(api GET "/repos/search?limit=100&page=$page" | python3 -c "$PY_NAMES")
+    chunk=$(api GET "/repos/search?limit=$per&page=$page" | python3 -c "$PY_NAMES")
     [ -n "$chunk" ] || break
     all+="$chunk"$'\n'
-    [ "$(printf '%s\n' "$chunk" | wc -l)" -lt 100 ] && break
     page=$((page + 1))
   done
+  all=$(printf '%s' "$all" | sort -f)$'\n'
   printf '%s' "$all" | while IFS= read -r repo; do
     [ -n "$repo" ] || continue
     # api exits on a failed request; inside this loop that would end the whole
@@ -193,18 +195,36 @@ PY
   done
 }
 
-# Emit the repo array `/user/repos` would return. That endpoint needs
-# read:user; without it a soft 403 falls back to /repos/search, unwrapping the
-# envelope so the array shape — and the table/JSON code below — stays the same.
+# Emit, as one JSON array, up to LIMIT repositories from /user/repos. That
+# endpoint needs read:user; without it a soft 403 switches to /repos/search,
+# whose envelope is unwrapped so the array shape stays the same. Pages are
+# requested until LIMIT is reached or one comes back empty, because the server
+# caps a page below what may be asked for.
 emit_repo_array() {
-  local limit="$1"
-  if api GET "/user/repos?limit=$limit" "" soft; then
-    :
-  else
+  local want="$1" page=1 per=50 base=/user/repos chunk pages="" n total=0
+  if ! chunk=$(api GET "$base?limit=$per&page=1" "" soft); then
     printf 'gitea-api: no read:user scope — listing via /repos/search\n' >&2
-    api GET "/repos/search?limit=$limit" \
-      | python3 -c 'import json,sys; d=json.load(sys.stdin); a=d["data"] if isinstance(d, dict) else d; print(json.dumps(a))'
+    base=/repos/search
+    chunk=$(api GET "$base?limit=$per&page=1")
   fi
+  while :; do
+    n=$(printf '%s' "$chunk" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["data"] if isinstance(d, dict) else d))')
+    [ "$n" -gt 0 ] || break
+    pages+="$chunk"$'\n'
+    total=$((total + n))
+    [ "$total" -lt "$want" ] || break
+    page=$((page + 1))
+    chunk=$(api GET "$base?limit=$per&page=$page")
+  done
+  printf '%s' "$pages" | python3 -c '
+import json,sys
+out = []
+for line in sys.stdin:
+    if line.strip():
+        d = json.loads(line)
+        out += d["data"] if isinstance(d, dict) else d
+print(json.dumps(out[:int(sys.argv[1])]))
+' "$want"
 }
 
 # --- main ------------------------------------------------------------------
