@@ -298,15 +298,18 @@ for r in json.load(sys.stdin):
     shift
     # Everything after `ci`, in any order: the action, `full`, and/or
     # owner/repo. Repo may lead, so `ci <owner/repo>` needs no subcommand.
-    sub=status; full=0; repo=""
+    sub=""; full=0; repo=""
     for a in "$@"; do
       case "$a" in
-        status|log|rerun|all) sub="$a" ;;
+        status|log|rerun|all)
+          [ -z "$sub" ] || die "ci takes one action, got '$sub' and '$a'"
+          sub="$a" ;;
         full) full=1 ;;
         */*)  repo="$a" ;;
         *)    die "unexpected argument '$a' (use: ci [status|log|rerun|all] [full] [owner/repo])" ;;
       esac
     done
+    sub="${sub:-status}"
     if [ "$sub" = all ]; then
       [ -z "$repo" ] || die "ci all takes no owner/repo — it lists every repository the token can see"
       ci_all
