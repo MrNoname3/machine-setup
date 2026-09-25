@@ -80,6 +80,23 @@ async function evictLlm(r) {
     }
 }
 
+// Stop every model localai has loaded, speech included: the image model needs
+// nearly the whole card while it works.
+async function evictLocalai(r) {
+    try {
+        var sys = await ask(r, '/_localai/system');
+        var loaded = sys.status === 200 ? (JSON.parse(sys.body).loaded_models || []) : [];
+        for (var i = 0; i < loaded.length; i++) {
+            await r.subrequest('/_localai/backend/shutdown', {
+                method: 'POST',
+                body: JSON.stringify({ model: loaded[i].id }),
+            });
+        }
+    } catch (e) {
+        r.error('images: evicting localai: ' + e);
+    }
+}
+
 // The model a JSON or multipart image request names.
 function requestedModel(r) {
     var body = r.requestText || '';
@@ -91,11 +108,12 @@ function requestedModel(r) {
     }
 }
 
-// An image request runs with the GPU to itself: ollama is emptied first, and
-// the image backend is stopped once the answer is in, since between requests
-// it still pins its weights in system memory.
+// An image request runs with the GPU to itself: every other model, ollama's
+// and localai's, is stopped first, and the image model once the answer is in,
+// so that it does not sit on the card until the idle watchdog comes round.
 async function images(r) {
     await evictLlm(r);
+    await evictLocalai(r);
     var res = await r.subrequest('/_images' + r.uri.slice('/v1/images'.length), {
         method: r.method,
         args: r.variables.args || '',

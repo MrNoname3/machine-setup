@@ -188,15 +188,16 @@ $ curl -s localhost:4000/healthz          # with one service frozen
 probes carry their own short timeouts rather than the long one a generation
 needs, so a health check answers while whatever polls it is still listening.
 
-`/v1/images/*` gives image generation the GPU to itself. The two servers share
-the card without knowing about each other, and a resident LLM and the image
-model do not fit on it together, so nginx unloads every ollama model first,
-passes the request on, and stops the image backend once the answer is in —
-between requests it would otherwise keep ~16GB of weights pinned in system
-memory until the idle watchdog came round. Chat requests need nothing of the
-kind, since ollama swaps its own models. What this does not cover is a chat
-request arriving *while* an image is being generated; ollama then sees less
-free VRAM and places part of its model on the CPU.
+`/v1/images/*` gives image generation the GPU to itself. The image model needs
+nearly the whole card while it works, and neither server knows what the other
+holds, so nginx first unloads every ollama model and stops every model LocalAI
+has loaded, speech included, then passes the request on, and stops the image
+model once the answer is in rather than leave it on the card until the idle
+watchdog comes round. Chat requests need nothing of the kind, since ollama
+swaps its own models. What this does not cover is another request arriving
+*while* an image is being generated: ollama then sees less free VRAM and places
+part of its model on the CPU, and a speech model loading into what is left may
+not fit.
 
 A generated image comes back as `b64_json` or as a `url` under
 `/generated-images/`, which nginx serves from LocalAI and guards with the same
@@ -568,14 +569,25 @@ Research License: non-commercial use only.
 
 A 1024×1024 image at the model's 40 steps takes about three minutes, and every
 request loads the model afresh, since nginx stops it afterwards (see "What njs
-answers"); that adds some ten seconds. The weights stay in system memory and are
-streamed to the GPU one block at a time (`offload_params_to_cpu`), which is
-slower than holding them in VRAM, and is also what keeps each GPU submission
-short. With the diffusion model resident,
-one step of the graph ran past the amdgpu driver's job timeout and the kernel
-reset the whole GPU, taking every other GPU client's VRAM with it — so leave
-that option on. `vae_tiling` is on for a similar reason: decoding a 1024px
-image in one piece runs out of device memory.
+answers"). Both the diffusion model and its text encoder sit in VRAM, at about
+14GB together and 16.5GB at the peak of decoding, which is why the text encoder
+is the Q4 build: at Q8 the two do not fit, and the encoder lands in system
+memory instead.
+
+Two settings keep the GPU from being reset under it:
+
+- `GGML_VK_MAX_NODES_PER_SUBMIT=10` in `localai.env` hands Vulkan work to the
+  GPU in small pieces. A GPU job that runs past the amdgpu driver's timeout
+  makes the kernel reset the whole card, taking every other GPU client's VRAM
+  with it, and a diffusion step is large enough to get there. The speech
+  backends are no slower for it.
+- `vae_tiling` decodes the image in tiles; a 1024px image in one piece runs out
+  of device memory.
+
+`offload_params_to_cpu` would keep the weights in system memory and stream them
+to the GPU instead. It is no faster, since a step here is bound by compute
+rather than by the transfer, and it pins some 16GB of RAM while the model is
+loaded, past the driver's budget for such memory at Q8.
 
 The backend is newer than LocalAI's release, which predates stable-diffusion.cpp
 support for this model, so it is installed from a development build pinned by
@@ -592,7 +604,7 @@ The three weights files go in `services/localai/models/qwen-image-2.1/`:
 | File | From |
 |---|---|
 | `qwen_image_2.1-Q8_0.gguf` | [leejet/Qwen-Image-2.1-GGUF](https://huggingface.co/leejet/Qwen-Image-2.1-GGUF) |
-| `Qwen3VL-8B-Instruct-Q8_0.gguf` | [Qwen/Qwen3-VL-8B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) |
+| `Qwen3VL-8B-Instruct-Q4_K_M.gguf` | [Qwen/Qwen3-VL-8B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) |
 | `qwen_image_2.1_vae_bf16.safetensors` | [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1), `vae/` |
 
 and `services/localai/models/qwen-image-2.1.yaml` ties them together:
@@ -608,11 +620,10 @@ parameters:
     model: qwen-image-2.1/qwen_image_2.1-Q8_0.gguf
 options:
     - diffusion_model
-    - llm_path:qwen-image-2.1/Qwen3VL-8B-Instruct-Q8_0.gguf
+    - llm_path:qwen-image-2.1/Qwen3VL-8B-Instruct-Q4_K_M.gguf
     - vae_path:qwen-image-2.1/qwen_image_2.1_vae_bf16.safetensors
     - sampler:euler
     - diffusion_flash_attn:true
-    - offload_params_to_cpu:true
     - vae_tiling
 ```
 
@@ -759,7 +770,7 @@ hangs it until the timeout fires.
 | `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
 | `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
 | `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
-| `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, the health check that covers all three services, and the ollama eviction in front of image generation. |
+| `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, the health check that covers all three services, and the eviction that gives image generation the GPU to itself. |
 | `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
