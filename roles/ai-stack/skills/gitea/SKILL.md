@@ -25,7 +25,7 @@ gitea-api whoami
 gitea-api repo get <owner/repo>
 gitea-api repo create <name> [DESCRIPTION]        # private
 gitea-api repo describe <owner/repo> "<TEXT>"
-gitea-api repo list [LIMIT] [--json]    # repo table (default 30; --json raw array); /repos/search fallback without read:user
+gitea-api repo list [LIMIT] [--json]              # a table, 30 by default
 gitea-api issue list <owner/repo>
 gitea-api issue create <owner/repo> "<TITLE>" ["<BODY>"]
 gitea-api pr list <owner/repo>
@@ -35,6 +35,10 @@ gitea-api GET   /repos/<owner>/<repo>/branches
 gitea-api PATCH /repos/<owner>/<repo> '{"website":"https://example.com"}'
 ```
 
+`repo list --json` prints the raw array instead of the table. Without the
+read:user scope it falls back to /repos/search, which returns the repositories
+the token can see rather than only its owner's.
+
 ## CI / Actions
 
 Start here — no ids, paths or URLs needed. Inside a checkout the repository is
@@ -43,8 +47,8 @@ taken from `origin`; for another repo (or outside a checkout) pass
 subcommand:
 
 ```bash
-gitea-api ci                       # latest run: status, conclusion, branch, title, url
-gitea-api ci log [full]            # the failing job's log, tail (add `full` for all)
+gitea-api ci                       # latest run: status, conclusion, branch, url
+gitea-api ci log [full]            # the failing job's log; `full` for all of it
 gitea-api ci rerun                 # re-run the failed jobs
 gitea-api ci all                   # one line per repository you can see
 gitea-api ci <owner/repo>          # specific repo, no subcommand needed
@@ -52,7 +56,9 @@ gitea-api ci log <owner/repo>      # another repo's failing log
 gitea-api ci full <owner/repo> log # order does not matter
 ```
 
-`ci all` is the one-command answer to "check my repos' CI". Repositories whose latest run failed show the failing workflow; repos with no Actions show `no CI runs`.
+`ci all` is the one-command answer to "check my repos' CI": one line per
+repository with its latest run's number, state and workflow, `no CI runs` where
+there are none, and `error (HTTP …)` where the repository could not be asked.
 
 **Read the log before guessing at a cause.** The failing command and its
 output are in there; a guessed diagnosis is worse than none.

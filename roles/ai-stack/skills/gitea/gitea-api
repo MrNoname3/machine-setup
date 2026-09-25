@@ -149,8 +149,7 @@ api() {
 }
 
 # `ci all`: one line per repository the token can see, so "check my repos" is
-# one command. /repos/search needs no read:user (the scope `repo list` falls
-# back from), so a repo-only token sees the whole farm.
+# one command. It lists through /repos/search, which needs no read:user.
 ci_all() {
   local page=1 per=50 all="" chunk repo line resp
   IFS= read -r -d '' PY_NAMES <<'PY' || true
