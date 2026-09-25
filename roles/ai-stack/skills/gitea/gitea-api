@@ -102,14 +102,18 @@ load_credential() {
   [ -n "$GITEA_PASS" ] || die "no stored credential for ${HOST}. Authenticate once (e.g. git push to a repo on that host) so the credential helper stores it."
 }
 
-# Replace the token with a placeholder anywhere it might appear in output.
-scrub() { printf '%s' "${1//$GITEA_PASS/***REDACTED***}"; }
+# Replace the token and the host with placeholders anywhere they might appear
+# in output. Error bodies carry the server's own URL, and the host is not to
+# leave this machine any more than the token is.
+scrub() {
+  local s="${1//$GITEA_PASS/***REDACTED***}"
+  printf '%s' "${s//"$HOST"/<gitea-host>}"
+}
 
 # --- request ---------------------------------------------------------------
 # api <METHOD> <PATH> [BODY] [soft]
-#   With `soft`, HTTP 403 means "token lacks a required scope": the error body
-#   goes to stderr and api returns exit 3, so callers can retry elsewhere
-#   instead of dying. Other statuses still die as before.
+#   With `soft`, a 403 returns 3 without printing anything, for a caller that
+#   has another way to ask. Every other failure still exits.
 api() {
   local method="$1" path="$2" body="${3:-}" soft="${4:-}" out status
   [ "${path#/}" != "$path" ] || path="/$path"
@@ -138,7 +142,7 @@ api() {
   case "$status" in
     2*)  scrub "$out"; echo; return 0 ;;
     403)
-      if [ "$soft" = soft ]; then scrub "$out" >&2; echo >&2; return 3; fi
+      [ "$soft" = soft ] && return 3
       scrub "$out" >&2; echo >&2; die "HTTP 403" ;;
     *)   scrub "$out" >&2; echo >&2; die "HTTP $status" ;;
   esac
