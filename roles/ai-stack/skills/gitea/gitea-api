@@ -106,9 +106,12 @@ load_credential() {
 scrub() { printf '%s' "${1//$GITEA_PASS/***REDACTED***}"; }
 
 # --- request ---------------------------------------------------------------
-# api <METHOD> <PATH> [BODY]
+# api <METHOD> <PATH> [BODY] [soft]
+#   With `soft`, HTTP 403 means "token lacks a required scope": the error body
+#   goes to stderr and api returns exit 3, so callers can retry elsewhere
+#   instead of dying. Other statuses still die as before.
 api() {
-  local method="$1" path="$2" body="${3:-}" out status
+  local method="$1" path="$2" body="${3:-}" soft="${4:-}" out status
   [ "${path#/}" != "$path" ] || path="/$path"
 
   # curl reads the credential from stdin, so it never appears in argv.
@@ -134,13 +137,16 @@ api() {
 
   case "$status" in
     2*)  scrub "$out"; echo; return 0 ;;
+    403)
+      if [ "$soft" = soft ]; then scrub "$out" >&2; echo >&2; return 3; fi
+      scrub "$out" >&2; echo >&2; die "HTTP 403" ;;
     *)   scrub "$out" >&2; echo >&2; die "HTTP $status" ;;
   esac
 }
 
 # `ci all`: one line per repository the token can see, so "check my repos" is
-# one command. Lists via /repos/search, which the repo token can read without
-# read:user (the scope `repo list` is refused without).
+# one command. /repos/search needs no read:user (the scope `repo list` falls
+# back from), so a repo-only token sees the whole farm.
 ci_all() {
   local page=1 all="" chunk repo line
   IFS= read -r -d '' PY_NAMES <<'PY' || true
@@ -177,6 +183,20 @@ PY
   done
 }
 
+# Emit the repo array `/user/repos` would return. That endpoint needs
+# read:user; without it a soft 403 falls back to /repos/search, unwrapping the
+# envelope so the array shape — and the table/JSON code below — stays the same.
+emit_repo_array() {
+  local limit="$1"
+  if api GET "/user/repos?limit=$limit" "" soft; then
+    :
+  else
+    printf 'gitea-api: no read:user scope — listing via /repos/search\n' >&2
+    api GET "/repos/search?limit=$limit" \
+      | python3 -c 'import json,sys; d=json.load(sys.stdin); a=d["data"] if isinstance(d, dict) else d; print(json.dumps(a))'
+  fi
+}
+
 # --- main ------------------------------------------------------------------
 [ $# -gt 0 ] || { usage; exit 0; }
 case "$1" in -h|--help|help) usage; exit 0 ;; esac
@@ -195,7 +215,7 @@ case "$1" in
   repo)
     sub="${2:-}"; shift 2 || true
     case "$sub" in
-      list)     api GET "/user/repos?limit=${1:-30}" ;;
+      list)     emit_repo_array "${1:-30}" ;;
       get)      [ $# -ge 1 ] || die "usage: gitea-api repo get <owner/repo>"
                 api GET "/repos/$1" ;;
       create)   [ $# -ge 1 ] || die "usage: gitea-api repo create <name> [DESC]"
