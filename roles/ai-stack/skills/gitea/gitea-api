@@ -20,7 +20,7 @@ Usage:
   gitea-api <METHOD> <PATH> [JSON_BODY]     raw API call, PATH is after /api/v1
 
   gitea-api whoami                          the authenticated user
-  gitea-api repo list [LIMIT]               your repositories (default 30)
+  gitea-api repo list [LIMIT] [--json]       repo table (default 30; --json raw array)
   gitea-api repo get <owner/repo>           one repository
   gitea-api repo create <name> [DESC]       create a repository (private)
   gitea-api repo describe <owner/repo> <TEXT>   set the description
@@ -215,7 +215,23 @@ case "$1" in
   repo)
     sub="${2:-}"; shift 2 || true
     case "$sub" in
-      list)     emit_repo_array "${1:-30}" ;;
+      list)
+        json=0; limit=30
+        for a in "$@"; do
+          case "$a" in
+            --json) json=1 ;;
+            *)      limit="$a" ;;
+          esac
+        done
+        if [ "$json" = 1 ]; then
+          emit_repo_array "$limit"
+        else
+          emit_repo_array "$limit" | python3 -c '
+import json,sys
+for r in json.load(sys.stdin):
+    print("%-26s %-7s %s" % (r["full_name"], "private" if r["private"] else "public", r["default_branch"]))
+'
+        fi ;;
       get)      [ $# -ge 1 ] || die "usage: gitea-api repo get <owner/repo>"
                 api GET "/repos/$1" ;;
       create)   [ $# -ge 1 ] || die "usage: gitea-api repo create <name> [DESC]"

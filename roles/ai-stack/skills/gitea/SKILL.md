@@ -25,7 +25,7 @@ gitea-api whoami
 gitea-api repo get <owner/repo>
 gitea-api repo create <name> [DESCRIPTION]        # private
 gitea-api repo describe <owner/repo> "<TEXT>"
-gitea-api repo list [LIMIT]
+gitea-api repo list [LIMIT] [--json]    # repo table (default 30; --json raw array); /repos/search fallback without read:user
 gitea-api issue list <owner/repo>
 gitea-api issue create <owner/repo> "<TITLE>" ["<BODY>"]
 gitea-api pr list <owner/repo>
