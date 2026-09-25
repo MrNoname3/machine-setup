@@ -409,7 +409,8 @@ stdin and picking the format from the output name:
 
 mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
 has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
-the defaults; `LOCALAI_API_KEY` is sent as a bearer token when set. The same
+the defaults; `AI_STACK_API_KEY` is sent as the bearer token, and the `cli` key
+from `api-key.sh` when it is unset. The same
 text in the same voice gives the same bytes, so regenerating a set of files
 only changes the ones whose text changed.
 
