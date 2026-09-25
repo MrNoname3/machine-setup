@@ -152,7 +152,7 @@ api() {
 # one command. /repos/search needs no read:user (the scope `repo list` falls
 # back from), so a repo-only token sees the whole farm.
 ci_all() {
-  local page=1 all="" chunk repo line
+  local page=1 all="" chunk repo line resp
   IFS= read -r -d '' PY_NAMES <<'PY' || true
 import json,sys
 r = json.load(sys.stdin)
@@ -182,7 +182,13 @@ PY
   done
   printf '%s' "$all" | while IFS= read -r repo; do
     [ -n "$repo" ] || continue
-    line=$(api GET "/repos/$repo/actions/runs?limit=1" | python3 -c "$PY_LINE")
+    # api exits on a failed request; inside this loop that would end the whole
+    # listing, so one repository that cannot be asked is reported and skipped.
+    if resp=$(api GET "/repos/$repo/actions/runs?limit=1" 2>&1); then
+      line=$(printf '%s' "$resp" | python3 -c "$PY_LINE")
+    else
+      line="error (${resp##*gitea-api: })"
+    fi
     printf '%-24s %s\n' "${repo##*/}" "$line"
   done
 }
