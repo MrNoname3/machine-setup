@@ -1,11 +1,12 @@
-# Podman Quadlet unit for LocalAI, serving speech-to-text and text-to-speech.
+# Podman Quadlet unit for LocalAI, serving speech-to-text, text-to-speech and
+# image generation.
 #
 # NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
 # ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
 # service's absolute path and installs the processed unit. See README.md.
 
 [Unit]
-Description=LocalAI speech server (STT + TTS)
+Description=LocalAI speech and image server (STT, TTS, image generation)
 Wants=network-online.target
 After=network-online.target podman.socket
 
