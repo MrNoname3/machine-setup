@@ -30,7 +30,7 @@ EnvironmentFile=__SERVICE_DIR__/localai.env
 Network=AI-network
 NetworkAlias=localai.local
 # No published port: the API has no authentication of its own, so it is
-# reachable over AI-network only and the litellm gateway is what clients talk
+# reachable over AI-network only and the nginx gateway is what clients talk
 # to. See SECURITY.md.
 
 # These four paths are fixed inside the container; LocalAI does not look

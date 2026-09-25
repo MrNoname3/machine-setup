@@ -29,7 +29,7 @@ EnvironmentFile=__SERVICE_DIR__/ollama.env
 Network=AI-network
 NetworkAlias=ollama.local
 # No published port: the API has no authentication of its own, so it is
-# reachable over AI-network only and the litellm gateway is what clients talk
+# reachable over AI-network only and the nginx gateway is what clients talk
 # to. See SECURITY.md.
 
 Volume=__SERVICE_DIR__/data:/root/.ollama:U,Z
