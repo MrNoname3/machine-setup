@@ -96,10 +96,10 @@ resolve_host() {
 load_credential() {
   local cred
   cred=$(printf 'protocol=https\nhost=%s\n\n' "$HOST" | git credential fill 2>/dev/null) \
-    || die "git credential helper failed for host ${HOST}"
+    || die "git credential helper failed for the Gitea host"
   GITEA_USER=$(printf '%s\n' "$cred" | sed -n 's/^username=//p' | head -1)
   GITEA_PASS=$(printf '%s\n' "$cred" | sed -n 's/^password=//p' | head -1)
-  [ -n "$GITEA_PASS" ] || die "no stored credential for ${HOST}. Authenticate once (e.g. git push to a repo on that host) so the credential helper stores it."
+  [ -n "$GITEA_PASS" ] || die "no stored credential for the Gitea host. Authenticate once (e.g. git push to a repository there) so the credential helper stores it."
 }
 
 # Replace the token and the host with placeholders anywhere they might appear
