@@ -526,7 +526,7 @@ as a child process over gRPC. Only what you install is ever fetched.
 |---|---|---|
 | `vulkan-whisper` | 488 MB | GPU |
 | `cpu-kokoros` | 71 MB | CPU |
-| `stablediffusion-ggml` | — | GPU |
+| `vulkan-stablediffusion-ggml` | 671 MB | GPU |
 
 `kokoros` is the Rust/ONNX build of Kokoro. The PyTorch build of the same model
 is 1.4GB and needs 1.1GB of RAM to hold its runtime, against 71MB and 493MB —
@@ -555,80 +555,68 @@ renamed, not that anything here is broken.
 
 ### Image generation
 
-`qwen-image-2.1` turns a prompt into a PNG through `POST /v1/images/generations`,
-on the `stablediffusion-ggml` backend (stable-diffusion.cpp). It leads the open
-models on the Artificial Analysis text-to-image arena, and its 7B diffusion
-model fits this card where FLUX.2 [dev], at 32B, does not. It is under the Qwen
-Research License: non-commercial use only.
+`z-image-turbo` turns a prompt into a PNG through `POST /v1/images/generations`,
+on the `stablediffusion-ggml` backend (stable-diffusion.cpp). Z-Image Turbo is
+a 6B model distilled to eight steps, under Apache 2.0, and renders legible text
+in the image, accents included.
 
 ```bash
 ./scripts/image.sh -o cat.png "A ginger cat asleep on a knitted blanket"
 ./scripts/image.sh -s 1344x768 -o banner.png < prompt.txt
-./scripts/image.sh -s 512x512 -n 8 -o draft.png "A quick draft"   # seconds, rough
 ```
 
-A 1024×1024 image at the model's 40 steps takes about three minutes, and every
-request loads the model afresh, since nginx stops it afterwards (see "What njs
-answers"). Both the diffusion model and its text encoder sit in VRAM, at about
-14GB together and 16.5GB at the peak of decoding, which is why the text encoder
-is the Q4 build: at Q8 the two do not fit, and the encoder lands in system
-memory instead.
+A 1024×1024 image takes about 25 seconds, including loading the model, which
+every request does afresh since nginx stops it afterwards (see "What njs
+answers"). The diffusion model, its text encoder and the VAE sit in VRAM
+together, about 11GB of weights, with room left for decoding.
 
-Two settings keep the GPU from being reset under it:
+`GGML_VK_MAX_NODES_PER_SUBMIT=10` in `localai.env` hands Vulkan work to the GPU
+in small pieces. A GPU job that runs past the amdgpu driver's timeout makes the
+kernel reset the whole card, taking every other GPU client's VRAM with it, and
+a diffusion step is heavy enough to risk it. The speech backends are no slower
+for it.
 
-- `GGML_VK_MAX_NODES_PER_SUBMIT=10` in `localai.env` hands Vulkan work to the
-  GPU in small pieces. A GPU job that runs past the amdgpu driver's timeout
-  makes the kernel reset the whole card, taking every other GPU client's VRAM
-  with it, and a diffusion step is large enough to get there. The speech
-  backends are no slower for it.
-- `vae_tiling` decodes the image in tiles; a 1024px image in one piece runs out
-  of device memory.
+Models ranked above it on the open-weights arenas do not suit this card.
+FLUX.2 [dev] is 32B. Qwen-Image-2.1 fits, but held in VRAM it peaks within a
+gigabyte of the card's limit and its steps have hit the driver timeout; streamed
+from system memory instead it is stable but takes three minutes an image and
+pins 16GB of RAM.
 
-`offload_params_to_cpu` would keep the weights in system memory and stream them
-to the GPU instead. It is no faster, since a step here is bound by compute
-rather than by the transfer, and it pins some 16GB of RAM while the model is
-loaded, past the driver's budget for such memory at Q8.
-
-The backend is newer than LocalAI's release, which predates stable-diffusion.cpp
-support for this model, so it is installed from a development build pinned by
-commit rather than from the gallery:
+The backend comes from the gallery like the speech ones:
 
 ```bash
-podman exec localai /local-ai backends install \
-  oci://quay.io/go-skynet/local-ai-backends:sha-b600f1b-gpu-vulkan-stablediffusion-ggml \
-  stablediffusion-ggml
+podman exec localai /local-ai backends install localai@stablediffusion-ggml
 ```
 
-The three weights files go in `services/localai/models/qwen-image-2.1/`:
+The three weights files go in `services/localai/models/z-image-turbo/`:
 
 | File | From |
 |---|---|
-| `qwen_image_2.1-Q8_0.gguf` | [leejet/Qwen-Image-2.1-GGUF](https://huggingface.co/leejet/Qwen-Image-2.1-GGUF) |
-| `Qwen3VL-8B-Instruct-Q4_K_M.gguf` | [Qwen/Qwen3-VL-8B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) |
-| `qwen_image_2.1_vae_bf16.safetensors` | [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1), `vae/` |
+| `z_image_turbo-Q8_0.gguf` | [leejet/Z-Image-Turbo-GGUF](https://huggingface.co/leejet/Z-Image-Turbo-GGUF) |
+| `Qwen3-4B-Instruct-2507-Q8_0.gguf` | [unsloth/Qwen3-4B-Instruct-2507-GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) |
+| `ae.safetensors` | [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo), `split_files/vae/` |
 
-and `services/localai/models/qwen-image-2.1.yaml` ties them together:
+and `services/localai/models/z-image-turbo.yaml` ties them together:
 
 ```yaml
-name: qwen-image-2.1
+name: z-image-turbo
 backend: stablediffusion-ggml
 known_usecases:
     - image
-step: 40
-cfg_scale: 6
+step: 8
+cfg_scale: 1
 parameters:
-    model: qwen-image-2.1/qwen_image_2.1-Q8_0.gguf
+    model: z-image-turbo/z_image_turbo-Q8_0.gguf
 options:
     - diffusion_model
-    - llm_path:qwen-image-2.1/Qwen3VL-8B-Instruct-Q4_K_M.gguf
-    - vae_path:qwen-image-2.1/qwen_image_2.1_vae_bf16.safetensors
+    - llm_path:z-image-turbo/Qwen3-4B-Instruct-2507-Q8_0.gguf
+    - vae_path:z-image-turbo/ae.safetensors
     - sampler:euler
     - diffusion_flash_attn:true
-    - vae_tiling
 ```
 
-A request's `step` overrides the 40, and `size` is rounded up to a multiple
-of 32.
+The model is distilled for eight steps at a CFG scale of 1, so a request's
+`step` gains little above that. `size` is rounded up to a multiple of 32.
 
 ### Choosing a whisper size
 

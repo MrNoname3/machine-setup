@@ -12,7 +12,7 @@ Usage: $SELF [options] [prompt...]
        <something> | $SELF [options]
 
 Generate an image from a prompt. The prompt comes from the arguments, or from
-stdin when none are given. Expect minutes rather than seconds per image.
+stdin when none are given.
 
 Options:
   -o FILE    output path (default: image.png)
@@ -20,7 +20,7 @@ Options:
              multiple of 32
   -n STEPS   sampling steps (default: the model's own); fewer is faster and
              rougher
-  -m MODEL   model (default: \$IMAGE_MODEL, else qwen-image-2.1)
+  -m MODEL   model (default: \$IMAGE_MODEL, else z-image-turbo)
   -u URL     API base URL (default: \$IMAGE_URL, else http://127.0.0.1:4000/v1)
   -h         show this help and exit
 
@@ -32,14 +32,13 @@ Environment:
 Examples:
   $SELF -o cat.png "A ginger cat asleep on a knitted blanket, photorealistic"
   $SELF -s 1344x768 -o banner.png < prompt.txt
-  $SELF -s 512x512 -n 8 -o draft.png "A quick sketch of a lighthouse"
 EOF
 }
 
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
 URL="${IMAGE_URL:-http://127.0.0.1:4000/v1}"
-MODEL="${IMAGE_MODEL:-qwen-image-2.1}"
+MODEL="${IMAGE_MODEL:-z-image-turbo}"
 OUT="image.png"
 SIZE="1024x1024"
 STEPS=""
