@@ -570,8 +570,8 @@ every request does afresh since nginx stops it afterwards (see "What njs
 answers"). The diffusion model, its text encoder and the VAE sit in VRAM
 together, about 11GB of weights, with room left for decoding.
 
-`GGML_VK_MAX_NODES_PER_SUBMIT=10` in `localai.env` hands Vulkan work to the GPU
-in small pieces. A GPU job that runs past the amdgpu driver's timeout makes the
+`GGML_VK_MAX_NODES_PER_SUBMIT` in `localai.env` hands Vulkan work to the GPU in
+small pieces. A GPU job that runs past the amdgpu driver's timeout makes the
 kernel reset the whole card, taking every other GPU client's VRAM with it, and
 a diffusion step is heavy enough to risk it. The speech backends are no slower
 for it.
