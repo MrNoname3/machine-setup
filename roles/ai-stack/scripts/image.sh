@@ -38,6 +38,8 @@ Examples:
   $SELF -s 1344x768 -o banner.png < prompt.txt
   $SELF -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
   $SELF -i room.png -o room2.png "Make the sofa dark blue"
+  $SELF -i street.png -i man.png -o out.png \\
+      "Put the man from the second image into the first, walking on the street"
 EOF
 }
 

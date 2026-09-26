@@ -639,6 +639,14 @@ request is the same `POST /v1/images/generations`, with the image as base64 in
 ./scripts/image.sh -i room.png -o room2.png "Make the sofa dark blue"
 ```
 
+Several `-i` images combine, which moves a person or an object from one picture
+into another. The result takes the size of the first, so the scene goes first:
+
+```bash
+./scripts/image.sh -i street.png -i man.png -o out.png \
+  "Put the man from the second image into the first, walking on the street"
+```
+
 Without `-s` the result keeps the size of the first `-i` image. FLUX.2 [klein]
 9B is distilled to four steps and sits in VRAM whole at Q4, with Qwen3-8B as its
 text encoder. The 4B variant is Apache-licensed but misspells edited text; the
