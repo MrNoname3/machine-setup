@@ -397,7 +397,16 @@ curl http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $KEY" \
     {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,'"$(base64 -w0 photo.jpg)"'"}}]}]}'
 ```
 
-It thinks before it answers; `"reasoning_effort": "low"` shortens that. In
+`scripts/vision.sh` does this from a shell, printing the answer as it arrives:
+
+```bash
+./scripts/vision.sh photo.jpg                                   # a description
+./scripts/vision.sh -q "What does the sign say?" street.png
+./scripts/vision.sh -q "What changed?" before.png after.png     # several at once
+```
+
+It thinks before it answers; `"reasoning_effort": "low"` (`-e low`) shortens
+that. In
 opencode it is the second model of the provider, and takes images through
 `opencode run ... -f picture.png` or a paste.
 
@@ -759,7 +768,7 @@ hangs it until the timeout fires.
 | `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
 | `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
 | `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, the health check that covers all three services, and the eviction that gives image generation the GPU to itself. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / vision / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
