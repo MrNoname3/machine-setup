@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# image.sh — turn a text prompt into a PNG using the image model.
+# image.sh — generate a PNG from a prompt, or edit an image by instruction.
 #
 set -euo pipefail
 
@@ -11,40 +11,48 @@ usage() {
 Usage: $SELF [options] [prompt...]
        <something> | $SELF [options]
 
-Generate an image from a prompt. The prompt comes from the arguments, or from
-stdin when none are given.
+Generate an image from a prompt, or with -i edit an existing one: the prompt
+then says what to change. The prompt comes from the arguments, or from stdin
+when none are given.
 
 Options:
+  -i FILE    image to edit (png or jpg); repeat it to give more references
   -o FILE    output path (default: image.png)
-  -s WxH     size (default: 1024x1024); the server rounds each side up to a
-             multiple of 32
+  -s WxH     size (default: the first -i image's, else 1024x1024); the server
+             rounds each side up to a multiple of 32
   -n STEPS   sampling steps (default: the model's own); fewer is faster and
              rougher
-  -m MODEL   model (default: \$IMAGE_MODEL, else z-image-turbo)
+  -m MODEL   model (default: \$IMAGE_MODEL, else z-image-turbo; with -i,
+             \$EDIT_MODEL, else flux2-klein-9b)
   -u URL     API base URL (default: \$IMAGE_URL, else http://127.0.0.1:4000/v1)
   -h         show this help and exit
 
 Environment:
   IMAGE_URL, IMAGE_MODEL   defaults for -u and -m
+  EDIT_MODEL               default for -m with -i
   AI_STACK_API_KEY         bearer token; the 'cli' key from api-key.sh when
                            unset
 
 Examples:
   $SELF -o cat.png "A ginger cat asleep on a knitted blanket, photorealistic"
   $SELF -s 1344x768 -o banner.png < prompt.txt
+  $SELF -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
+  $SELF -i room.png -o room2.png "Make the sofa dark blue"
 EOF
 }
 
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
 URL="${IMAGE_URL:-http://127.0.0.1:4000/v1}"
-MODEL="${IMAGE_MODEL:-z-image-turbo}"
+MODEL=""
 OUT="image.png"
-SIZE="1024x1024"
+SIZE=""
 STEPS=""
+INPUTS=()
 
-while getopts ':o:s:n:m:u:h' opt; do
+while getopts ':i:o:s:n:m:u:h' opt; do
   case "$opt" in
+    i) INPUTS+=("$OPTARG") ;;
     o) OUT="$OPTARG" ;;
     s) SIZE="$OPTARG" ;;
     n) STEPS="$OPTARG" ;;
@@ -57,7 +65,15 @@ while getopts ':o:s:n:m:u:h' opt; do
 done
 shift $((OPTIND - 1))
 
-[[ "$SIZE" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || die "size '$SIZE' is not WxH, e.g. 1024x1024."
+for f in ${INPUTS[@]+"${INPUTS[@]}"}; do
+  [ -r "$f" ] || die "cannot read '$f'."
+done
+if [ "${#INPUTS[@]}" -gt 0 ]; then
+  : "${MODEL:=${EDIT_MODEL:-flux2-klein-9b}}"
+else
+  : "${MODEL:=${IMAGE_MODEL:-z-image-turbo}}"
+fi
+[ -z "$SIZE" ] || [[ "$SIZE" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || die "size '$SIZE' is not WxH, e.g. 1024x1024."
 [ -z "$STEPS" ] || [[ "$STEPS" =~ ^[1-9][0-9]*$ ]] || die "steps '$STEPS' is not a positive number."
 
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
@@ -82,14 +98,43 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # b64_json brings the image back in this one response, so there is no second
-# request for a URL that localai only keeps for a while.
-python3 -c 'import json,sys
-req = {"model": sys.argv[1], "prompt": sys.argv[2], "size": sys.argv[3],
-       "response_format": "b64_json"}
-if sys.argv[4]:
-    req["step"] = int(sys.argv[4])
-json.dump(req, open(sys.argv[5], "w"))' \
-  "$MODEL" "$PROMPT" "$SIZE" "$STEPS" "$tmp/req.json"
+# request for a URL that localai only keeps for a while. The images to edit
+# travel as base64 in ref_images; an edit without -s keeps the first one's size.
+SIZE=$(python3 - "$MODEL" "$PROMPT" "$SIZE" "$STEPS" "$tmp/req.json" \
+         ${INPUTS[@]+"${INPUTS[@]}"} <<'PY'
+import base64, json, struct, sys
+model, prompt, size, steps, out, *inputs = sys.argv[1:]
+
+def dimensions(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", data[16:24])
+    if data[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(data):
+            marker, length = data[i + 1], struct.unpack(">H", data[i + 2:i + 4])[0]
+            if marker in (0xC0, 0xC1, 0xC2):
+                h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                return w, h
+            i += 2 + length
+    sys.exit("image.sh: '%s' is not a png or jpg." % path)
+
+refs = []
+for path in inputs:
+    data = open(path, "rb").read()
+    w, h = dimensions(data)
+    if not size:
+        size = "%dx%d" % (w, h)
+    refs.append(base64.b64encode(data).decode())
+size = size or "1024x1024"
+req = {"model": model, "prompt": prompt, "size": size, "response_format": "b64_json"}
+if steps:
+    req["step"] = int(steps)
+if refs:
+    req["ref_images"] = refs
+json.dump(req, open(out, "w"))
+print(size)
+PY
+) || exit 1
 
 code=$(curl -s -o "$tmp/out.json" -w '%{http_code}' --max-time 1800 \
   -H 'Content-Type: application/json' "${auth[@]}" \

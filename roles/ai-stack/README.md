@@ -7,7 +7,7 @@ Self-hosted AI services, each a rootless **Podman** container managed by a
 |---------|--------|--------------|
 | **[nginx](https://nginx.org)** | The front door: authentication, routing, later TLS | `127.0.0.1:4000` |
 | **[ollama](https://ollama.com)** | Local LLM inference, image understanding included | `ollama.local:11434` (AI-network) |
-| **[LocalAI](https://localai.io)** | Speech-to-text, text-to-speech and image generation | `localai.local:8080` (AI-network) |
+| **[LocalAI](https://localai.io)** | Speech-to-text, text-to-speech, image generation and editing | `localai.local:8080` (AI-network) |
 
 **One port, one key.** Only nginx publishes anything; the two behind it
 authenticate nobody and are reachable over the container network alone. nginx
@@ -626,6 +626,51 @@ options:
 
 The model is distilled for eight steps at a CFG scale of 1, so a request's
 `step` gains little above that. `size` is rounded up to a multiple of 32.
+
+### Image editing
+
+`flux2-klein-9b` edits an existing image by instruction: change the text on a
+sign, recolour or remove an object, change the season or the style. The
+request is the same `POST /v1/images/generations`, with the image as base64 in
+`ref_images`, and `image.sh -i` does it from a shell:
+
+```bash
+./scripts/image.sh -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
+./scripts/image.sh -i room.png -o room2.png "Make the sofa dark blue"
+```
+
+Without `-s` the result keeps the size of the first `-i` image. FLUX.2 [klein]
+9B is distilled to four steps and sits in VRAM whole at Q4, with Qwen3-8B as its
+text encoder. The 4B variant is Apache-licensed but misspells edited text; the
+9B one is under the FLUX Non-Commercial License. It generates from a prompt
+alone as well, though `z-image-turbo` stays the default for that.
+
+The weights go in `services/localai/models/flux2-klein/`:
+
+| File | From |
+|---|---|
+| `flux-2-klein-9b-Q4_0.gguf` | [leejet/FLUX.2-klein-9B-GGUF](https://huggingface.co/leejet/FLUX.2-klein-9B-GGUF) |
+| `Qwen3-8B-Q4_K_M.gguf` | [unsloth/Qwen3-8B-GGUF](https://huggingface.co/unsloth/Qwen3-8B-GGUF) |
+| `flux2-vae.safetensors` | [Comfy-Org/flux2-dev](https://huggingface.co/Comfy-Org/flux2-dev), `split_files/vae/` |
+
+and `services/localai/models/flux2-klein-9b.yaml`:
+
+```yaml
+name: flux2-klein-9b
+backend: stablediffusion-ggml
+known_usecases:
+    - image
+step: 4
+cfg_scale: 1
+parameters:
+    model: flux2-klein/flux-2-klein-9b-Q4_0.gguf
+options:
+    - diffusion_model
+    - llm_path:flux2-klein/Qwen3-8B-Q4_K_M.gguf
+    - vae_path:flux2-klein/flux2-vae.safetensors
+    - sampler:euler
+    - diffusion_flash_attn:true
+```
 
 ### Choosing a whisper size
 
