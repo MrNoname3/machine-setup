@@ -32,7 +32,9 @@ EOF
 
 die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# Resolved through the symlink ~/.local/bin/scratch, so host-exec is found next
+# to the real script.
+SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 HOST_EXEC="$SCRIPT_DIR/../host-exec/host-exec"
 IMAGE="${SCRATCH_IMAGE:-docker.io/library/ubuntu:24.04}"
 LABEL="ai-stack.scratch"
