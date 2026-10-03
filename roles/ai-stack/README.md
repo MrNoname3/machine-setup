@@ -272,7 +272,6 @@ new values.
 | `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
 | `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
 | `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — but how much depends on the model's attention architecture, not its size (see below) |
-| `GGML_VK_MAX_NODES_PER_SUBMIT` | how much Vulkan work goes to the GPU in one piece; smaller pieces cost some generation speed | a GPU job that outlasts the amdgpu driver's timeout, and with it a reset of the whole card |
 
 ### Cold start
 
