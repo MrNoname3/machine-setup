@@ -6,7 +6,7 @@ Self-hosted AI services, each a rootless **Podman** container managed by a
 | Service | Serves | Reachable at |
 |---------|--------|--------------|
 | **[nginx](https://nginx.org)** | The front door: authentication, routing, later TLS | `127.0.0.1:4000` |
-| **[ollama](https://ollama.com)** | Local LLM inference, image understanding included | `ollama.local:11434` (AI-network) |
+| **[ollama](https://ollama.com)** | Local LLM inference, image understanding and decision models included | `ollama.local:11434` (AI-network) |
 | **[LocalAI](https://localai.io)** | Speech-to-text, text-to-speech, image generation and editing | `localai.local:8080` (AI-network) |
 
 **One port, one key.** Only nginx publishes anything; the two behind it
@@ -409,6 +409,51 @@ It thinks before it answers; `"reasoning_effort": "low"` (`-e low`) shortens
 that. In
 opencode it is the second model of the provider, and takes images through
 `opencode run ... -f picture.png` or a paste.
+
+### Decision models
+
+A decision model answers typed questions about a text with probabilities
+instead of prose: which of these options, is this true, where on this scale.
+Every option is scored in one forward pass, so an answer takes a fraction of a
+second once the model is loaded. ollama serves them on `/v1/systemone`, which
+follows TypeSafe's Jev API, and nginx passes it through like any other path:
+
+```bash
+podman exec ollama ollama pull nimble       # Bespoke Labs, 9B, text
+podman exec ollama ollama pull clef-flash   # Cloudflare, 9B, text and images
+```
+
+Both sit wholly on the GPU; the 27B `clef` does not fit the card. A request
+carries the text as `state` (a string, or JSON for structured input), images
+as base64 in `images` (clef-flash only), and up to 64 named `questions`, each
+`choice`, `noul` (yes or no) or `score` (ordered levels):
+
+```bash
+curl http://127.0.0.1:4000/v1/systemone -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' -d '{"model": "nimble",
+  "state": "I was charged twice, please refund one.",
+  "questions": {"refund": {"type": "noul",
+                           "instructions": "Does the customer ask for a refund?"}}}'
+```
+
+`scripts/decide.sh` builds the questions from options and prints one line per
+answer; with `-i` it switches to clef-flash:
+
+```bash
+./scripts/decide.sh -s "I was charged twice, please refund one." \
+  -c 'team=Which team?|billing=Payments and refunds|technical=Bugs|sales' \
+  -n 'refund=Does the customer ask for a refund?' \
+  -r 'urgency=How urgent?|Routine|Soon|Urgent'
+./scripts/decide.sh -f mail.txt -n 'Is this spam?'
+./scripts/decide.sh -i photo.jpg -n 'Is it snowing?'
+```
+
+A `noul` answer is the probability that the statement is true; a `score` is
+the probability-weighted level, so it can sit between two levels. `confidence`
+says how concentrated the probabilities are, not how likely the answer is to
+be right. The models read a question's wording literally: "explicitly asks for
+a refund" can come out no for a text that asks for the money back in other
+words.
 
 ### Measuring a change
 
@@ -821,7 +866,7 @@ hangs it until the timeout fires.
 | `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
 | `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
 | `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, the health check that covers all three services, and the eviction that gives image generation the GPU to itself. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / vision / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
+| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / vision / decide / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
