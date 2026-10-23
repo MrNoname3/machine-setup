@@ -354,17 +354,27 @@ FROM /path/to/gpt-oss-20b-MXFP4.gguf
 EOF
 ```
 
-`opencode/opencode.json` names this one. Its 65536-token
-context is baked into the model rather than set server-wide, so anything else
-loaded alongside it gets ollama's own default instead of a context it will
-never use:
+Its 65536-token context is baked into the model rather than set server-wide,
+so anything else loaded alongside it gets ollama's own default instead of a
+context it will never use:
 
 ```bash
-ollama create gpt-oss:20b-ggml -f -  <<'EOF'
-FROM gpt-oss:20b-ggml
-PARAMETER num_ctx 65536
-EOF
+podman exec ollama sh -c "printf 'FROM gpt-oss:20b-ggml\nPARAMETER num_ctx 65536\n' \
+  > /tmp/Modelfile && ollama create gpt-oss:20b-ggml -f /tmp/Modelfile"
 ```
+
+opencode uses a second name for the same weights, with the model's full
+131072-token context. A name costs no disk, only its own parameters:
+
+```bash
+podman exec ollama sh -c "printf 'FROM gpt-oss:20b-ggml\nPARAMETER num_ctx 131072\n' \
+  > /tmp/Modelfile && ollama create gpt-oss:20b-ggml-128k -f /tmp/Modelfile"
+```
+
+At 131072 tokens the model still sits wholly on the GPU, but leaves less room
+beside it for the speech models, which is why only opencode asks for it. The
+two names load separately: asking for one while the other is resident
+replaces it, at the cost of a cold start.
 
 `podman exec ollama ollama ps` reports the context each loaded model actually
 got and how much of it sits on the GPU, which is the way to check this rather
@@ -835,9 +845,10 @@ settings file and so a separate step:
 ./scripts/install-credential-guard.sh    # add --dry-run to preview
 ```
 
-Ollama's own docs require **64k+ context** for opencode. Both models carry a
-65536-token context of their own (see "Where `gpt-oss:20b-ggml` comes from"),
-and `opencode.json` declares the same limit.
+Ollama's own docs require **64k+ context** for opencode. Each model carries its
+context in its own parameters — 131072 tokens for opencode's
+`gpt-oss:20b-ggml-128k`, 65536 for gemma4 (see "Where `gpt-oss:20b-ggml` comes
+from") — and `opencode.json` declares the same limit for each.
 
 Run the installer **on the host**, not inside a flatpak sandbox: there
 `$XDG_CONFIG_HOME` is redirected and the config would land where opencode never
@@ -849,7 +860,7 @@ login shell — which is what `flatpak-spawn --host` gives you — reports it as
 missing. Call it by its full path from a script:
 
 ```bash
-/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml "…"
+/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml-128k "…"
 ```
 
 Run it in the background rather than under `timeout` in the foreground, which

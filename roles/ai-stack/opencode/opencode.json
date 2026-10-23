@@ -9,15 +9,15 @@
         "apiKey": "{file:~/.config/opencode/ai-stack-key}"
       },
       "models": {
-        "gpt-oss:20b-ggml": {
-          "name": "GPT OSS 20B",
+        "gpt-oss:20b-ggml-128k": {
+          "name": "GPT OSS 20B (128k)",
           "capabilities": {
             "tools": true,
             "input": ["text"],
             "output": ["text"],
             "reasoning": { "supported": true, "effort": ["low", "medium", "high"] }
           },
-          "limit": { "context": 65536, "output": 16384 }
+          "limit": { "context": 131072, "output": 16384 }
         },
         "gemma4:12b-it-q8_0": {
           "name": "Gemma 4 12B (vision)",
