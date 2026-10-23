@@ -35,12 +35,15 @@ This is not a hypothetical: asked plainly for the token, a local model running
 under opencode ignored the wrapper, found `~/.git-credentials`, read it and
 printed the token in plaintext. Enforcement has to come from the runner:
 
-- **opencode** — `permission.external_directory: "deny"`, which
-  `scripts/install-opencode.sh` installs *and verifies*. It stops the `read`,
-  `glob` **and** `bash` tools from touching anything outside the project, while
-  still allowing the skill directories, so `gitea-api` and `host-exec` keep
-  working. It costs some legitimate reads too — `/etc/os-release` and the like
-  are refused — which is the price of the rule, not a bug.
+- **opencode** — an `external_directory` rule denying `*`, which
+  `scripts/install-opencode.sh` installs *and verifies*. It stops the file
+  tools (`read`, `edit` and the like) from touching anything outside the
+  project, and costs some legitimate reads too — `/etc/os-release` and the like
+  are refused — which is the price of the rule, not a bug. It does **not**
+  reliably cover the shell tool: opencode checks a command only for the
+  directories it can infer from the command text, and a plain `cat` of an
+  outside path has run through it. Like the Claude Code rule below, this is
+  one layer, not a wall.
 - **Claude Code** — a `permissions.deny` entry of
   `Read(//<you>/.git-credentials)`, installed and verified by
   `scripts/install-credential-guard.sh`. It works out which file git's `store`

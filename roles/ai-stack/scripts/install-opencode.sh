@@ -3,18 +3,14 @@
 # Install this repo's opencode configuration.
 #
 # opencode is the terminal client used to drive the local models this stack
-# serves. Three things have to be true for that to work, and each of them
-# failed silently at least once while setting this up:
+# serves. Two things have to be true for that to work:
 #
-#   1. the provider config points at the local ollama
-#   2. the @ai-sdk/openai-compatible package is actually installed, or the
-#      provider is skipped without a word and the model "does not exist"
-#   3. permission.external_directory is "deny", or the model can read
-#      ~/.git-credentials and print the token (measured, not theoretical)
+#   1. the provider config points at the gateway, with a key of its own
+#   2. an external_directory rule denies paths outside the project, or the
+#      model can read ~/.git-credentials and print the token
 #
-# So this script installs (1), installs (2) if missing, and *verifies* (3)
-# rather than trusting it — a security setting that can vanish unnoticed is
-# not a security setting.
+# So this script installs (1) and *verifies* (2) rather than trusting it — a
+# security setting that can vanish unnoticed is not a security setting.
 #
 # Idempotent: safe to re-run.
 #
@@ -24,8 +20,8 @@ usage() {
   cat <<'EOF'
 Usage: scripts/install-opencode.sh [--dry-run] [-h|--help]
 
-Symlink opencode/opencode.json into your opencode config directory, make sure
-the provider's npm package is installed, and verify the sandboxing rule.
+Symlink opencode/opencode.json into your opencode config directory, give
+opencode its API key, and verify the sandboxing rule.
 
 Options:
   --dry-run   Show what would be done, without changing anything.
@@ -99,52 +95,46 @@ else
   (umask 077; printf '%s' "$key" > "$KEY_DST")
 fi
 
-# --- 3. the provider package ------------------------------------------------
-# opencode resolves a provider's "npm" field from its own config directory. If
-# the package is not there the provider is dropped silently.
-PKG="@ai-sdk/openai-compatible"
-if [ -d "$CONF_DIR/node_modules/$PKG" ]; then
-  say "provider package $PKG already installed"
-elif command -v npm >/dev/null 2>&1; then
-  say "installing $PKG into $CONF_DIR"
-  if [ "$DRY" -eq 1 ]; then
-    printf '\033[1;36m[dry-run]\033[0m npm install --prefix %s %s\n' "$CONF_DIR" "$PKG"
-  else
-    npm install --prefix "$CONF_DIR" "$PKG" >/dev/null || die "npm install of $PKG failed"
-  fi
-else
-  warn "npm not found — install $PKG into $CONF_DIR by hand, or the ollama"
-  warn "provider will be ignored and its models reported as nonexistent."
-fi
-
 [ "$DRY" -eq 0 ] || { say "Dry run complete."; exit 0; }
 
-# --- 4. verify --------------------------------------------------------------
+# --- 3. verify --------------------------------------------------------------
 # Read the rule back from what is actually installed, not from the repo copy.
+# opencode applies its rules in order and the last match wins, so the rule
+# must be the last word on external_directory for every path.
 perm=$(python3 - "$DST" <<'PY' 2>/dev/null || true
 import json,sys
 try:
-    print(json.load(open(sys.argv[1])).get("permission", {}).get("external_directory", ""))
+    rules = [r for r in json.load(open(sys.argv[1])).get("permissions", [])
+             if r.get("action") == "external_directory"]
+    if rules:
+        print("%s %s" % (rules[-1].get("resource", ""), rules[-1].get("effect", "")))
 except Exception:
     pass
 PY
 )
-if [ "$perm" = "deny" ]; then
-  say 'sandboxing rule present: permission.external_directory = "deny"'
+if [ "$perm" = "* deny" ]; then
+  say 'sandboxing rule present: external_directory "*" -> deny'
 else
-  die "permission.external_directory is '${perm:-unset}', expected 'deny'.
+  die "the last external_directory rule is '${perm:-missing}', expected '* deny'.
        Without it a local model can read ~/.git-credentials and print your token.
        Fix $SRC and re-run."
 fi
 
-if command -v opencode >/dev/null 2>&1; then
-  if opencode models 2>/dev/null | grep -q '^ollama/'; then
+# The provider ID is the key under "providers", and every model is listed as
+# <provider>/<model>.
+prov=$(python3 -c 'import json,sys; print(next(iter(json.load(open(sys.argv[1]))["providers"])))' "$DST" 2>/dev/null || true)
+# Homebrew's bin is on PATH only in an interactive profile; see README
+# "Finding the binary".
+OC=$(command -v opencode 2>/dev/null || true)
+[ -n "$OC" ] || [ ! -x /home/linuxbrew/.linuxbrew/bin/opencode ] || OC=/home/linuxbrew/.linuxbrew/bin/opencode
+if [ -n "$OC" ]; then
+  if [ -n "$prov" ] && "$OC" models 2>/dev/null | grep -q "^$prov/"; then
     say "opencode sees the local models:"
-    opencode models 2>/dev/null | grep '^ollama/' | sed 's/^/    /'
+    "$OC" models 2>/dev/null | grep "^$prov/" | sed 's/^/    /'
   else
-    warn "opencode does not list any ollama/* model. Check that ollama is running"
-    warn "(scripts/status.sh) and that the package install above succeeded."
+    warn "opencode does not list any ${prov:-ai-stack}/* model. Check that the"
+    warn "stack is running (scripts/status.sh) and that the key file above exists."
   fi
 else
-  warn "opencode is not on PATH — skipping the model check."
+  warn "opencode not found — skipping the model check."
 fi

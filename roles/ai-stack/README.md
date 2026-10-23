@@ -810,24 +810,23 @@ named in the prompt.
 at the models this stack serves.
 
 ```bash
-./scripts/install-opencode.sh    # config + provider package + a safety check
+./scripts/install-opencode.sh    # config + API key + a safety check
 ```
 
-Three things have to hold, and each failed quietly at least once here:
+Two things have to hold:
 
-1. **The provider config** points at the gateway, `http://127.0.0.1:4000/v1`.
-   Tracked as `opencode/opencode.json` and symlinked into your opencode config
-   directory. Its `apiKey` is `{file:…}` rather than `{env:…}` because
-   substitution from the environment does not reach a custom provider's
-   `apiKey`; the installer writes that file next to the config.
-2. **`@ai-sdk/openai-compatible` must be installed** in that same directory.
-   If it isn't, opencode drops the provider without a word and reports
-   `Model not found: ai-stack/… Did you mean: ollama-cloud?` — which reads like
-   a broken provider and is actually a missing package.
-3. **`permission.external_directory: "deny"`** must be set, or a local model
-   can read `~/.git-credentials` and print your token — see
-   [SECURITY.md](SECURITY.md). The installer verifies this rather than assuming
-   it, and refuses to finish if it is missing.
+1. **The provider config** points at the gateway, `http://127.0.0.1:4000/v1`,
+   through opencode's built-in OpenAI-compatible package. Tracked as
+   `opencode/opencode.json` and symlinked into your opencode config directory;
+   its `apiKey` names a file the installer writes next to the config. Each
+   model declares its context limit and whether it takes images: for a model
+   missing from its catalog opencode otherwise assumes 200k tokens and image
+   input, and would let a conversation outgrow what ollama loaded.
+2. **An `external_directory` rule that denies `*`** must be the last word in
+   `permissions`. opencode allows paths outside the project by default, so
+   without it a local model can read `~/.git-credentials` and print your token
+   — see [SECURITY.md](SECURITY.md). The installer verifies this rather than
+   assuming it, and refuses to finish if it is missing.
 
 Claude Code needs the same protection from its own side, which is a separate
 settings file and so a separate step:
@@ -836,8 +835,9 @@ settings file and so a separate step:
 ./scripts/install-credential-guard.sh    # add --dry-run to preview
 ```
 
-Ollama's own docs require **64k+ context** for opencode, which is what
-`OLLAMA_CONTEXT_LENGTH=65536` in `ollama.env.example` provides.
+Ollama's own docs require **64k+ context** for opencode. Both models carry a
+65536-token context of their own (see "Where `gpt-oss:20b-ggml` comes from"),
+and `opencode.json` declares the same limit.
 
 Run the installer **on the host**, not inside a flatpak sandbox: there
 `$XDG_CONFIG_HOME` is redirected and the config would land where opencode never
@@ -854,6 +854,13 @@ missing. Call it by its full path from a script:
 
 Run it in the background rather than under `timeout` in the foreground, which
 hangs it until the timeout fires.
+
+opencode takes its project directory from `$PWD`, not from the directory it
+was started in. `flatpak-spawn --host` hands the host its own `$PWD`, which is
+`$HOME`, so opencode started that way treats the whole home directory as the
+project and the `external_directory` rule never applies. `host-exec` passes the
+caller's `$PWD` along; started any other way from a sandbox, `cd` in a host
+shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
 
 ## Files
 
