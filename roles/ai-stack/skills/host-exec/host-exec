@@ -130,4 +130,8 @@ if [ ${#RUNNER[@]} -eq 0 ]; then
   esac
 fi
 
+# flatpak-spawn keeps the working directory but hands the host its own $PWD,
+# so a program that trusts $PWD (opencode does) would start in $HOME.
+[ "${RUNNER[0]}" = flatpak-spawn ] && RUNNER+=("--env=PWD=$PWD")
+
 exec "${RUNNER[@]}" "$@"
