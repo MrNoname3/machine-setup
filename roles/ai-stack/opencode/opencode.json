@@ -39,6 +39,7 @@
     { "action": "external_directory", "resource": "*", "effect": "deny" }
   ],
   "policies": [
-    { "action": "provider.use", "resource": "opencode", "effect": "deny" }
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "ai-stack", "effect": "allow" }
   ]
 }
