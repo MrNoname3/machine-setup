@@ -340,9 +340,11 @@ load in any reasonable time no matter how these are tuned.
 ### Where `gpt-oss:20b-ggml` comes from
 
 The registry's own `gpt-oss:20b` and the upstream
-[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF) are the same
-weights packaged differently, and on this card the difference is not small:
-122 vs 158 tok/s, and 1.2GB of VRAM. The faster one is imported under its own
+[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF) carry the
+same MXFP4 experts, but the registry keeps the attention and embedding tensors
+in BF16 where ggml-org stores them as Q8_0. Both run on llama.cpp, and on this
+card the difference is not small: 122 vs 155 tok/s, and about 1GB of VRAM. The
+faster one is imported under its own
 name rather than over `gpt-oss:20b`, so a later `ollama pull` cannot quietly
 put the slower packaging back:
 
@@ -561,14 +563,10 @@ and an assistants API. This host wants the speech and image endpoints, so
 `services/localai/localai.env` switches the rest off. Inference is unaffected;
 an idle server holds tens of megabytes of RAM and no VRAM.
 
-It could serve LLMs too — the `llama-cpp` backend measured *faster* than ollama
-on this card. It does not, for two reasons. Ollama's GGUF blobs are not
-portable (ollama writes `general.architecture=gptoss`, upstream llama.cpp
-expects `gpt-oss`, and refuses the file), so every model would need
-re-downloading. And with an LLM resident, one server serving all three roles
-needs every backend loaded at once — 15.5GB of this card's 16.3GB, leaving
-nothing. Split across two services, speech only takes VRAM while it is working
-and the watchdog releases it afterwards.
+It could serve LLMs too. It does not, because with an LLM resident one server
+serving all three roles needs every backend loaded at once — 15.5GB of this
+card's 16.3GB, leaving nothing. Split across two services, speech only takes
+VRAM while it is working and the watchdog releases it afterwards.
 
 ### Backends are separate images, pulled on demand
 
