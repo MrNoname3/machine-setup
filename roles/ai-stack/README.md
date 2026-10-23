@@ -831,7 +831,11 @@ Two things have to hold:
    its `apiKey` names a file the installer writes next to the config. Each
    model declares its context limit and whether it takes images: for a model
    missing from its catalog opencode otherwise assumes 200k tokens and image
-   input, and would let a conversation outgrow what ollama loaded.
+   input, and would let a conversation outgrow what ollama loaded. `model`
+   makes the 128k gpt-oss the default for new sessions and for the hidden
+   agent that titles them, and a `provider.use` policy denies the built-in
+   `opencode` provider, whose free cloud models would otherwise sit in the
+   picker next to the local ones.
 2. **An `external_directory` rule that denies `*`** must be the last word in
    `permissions`. opencode allows paths outside the project by default, so
    without it a local model can read `~/.git-credentials` and print your token

@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "model": "ai-stack/gpt-oss:20b-ggml-128k",
   "providers": {
     "ai-stack": {
       "name": "ai-stack (local)",
@@ -31,7 +32,13 @@
       }
     }
   },
+  "agents": {
+    "title": { "model": "ai-stack/gpt-oss:20b-ggml-128k" }
+  },
   "permissions": [
     { "action": "external_directory", "resource": "*", "effect": "deny" }
+  ],
+  "policies": [
+    { "action": "provider.use", "resource": "opencode", "effect": "deny" }
   ]
 }
