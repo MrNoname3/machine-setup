@@ -891,7 +891,7 @@ shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
 | `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
-| `.github/workflows/lint.yml`, `.yamllint` | ✅ | Lint CI + its config. |
+| `.github/workflows/ci.yml`, `.yamllint` | ✅ | Lint CI + its config. |
 | `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
