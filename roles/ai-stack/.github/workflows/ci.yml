@@ -1,40 +1,25 @@
 name: CI
 
-# Runs on both GitHub Actions and Gitea Actions (Gitea also scans
-# .github/workflows). No actions/cache and no github-only guard, so it runs
-# cleanly on either platform.
+# Runs on Gitea Actions, which also reads .github/workflows. The job is the
+# release gate developers run locally, so local green means CI green.
+# Managed by repo-template: changes here are overwritten by its next update.
 on:
   push:
-    branches: ['**']        # every branch, Renovate's included: main's protection requires the `check` status
+    branches: ['**']        # Renovate's branches too: main's protection requires this status
   workflow_dispatch:
 
-# Least privilege: this job only reads the repository. Without this block the
-# GITHUB_TOKEN inherits the repository default, which may be read-write.
+# Least privilege: the job only reads the repository.
 permissions:
   contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10   # a hung step (e.g. a stalled apt/download) fails fast instead of idling
+    timeout-minutes: 10   # a hung step (a stalled download) fails instead of idling
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install linters
-        # Portable whether the runner runs as root (Gitea/act) or as a sudo-capable
-        # user (GitHub-hosted). shellcheck and yamllint are in the Ubuntu repos.
-        run: |
-          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; else SUDO=""; fi
-          $SUDO apt-get update -qq
-          $SUDO apt-get install -y --no-install-recommends shellcheck yamllint
-
-      - name: shellcheck (scripts + skill helpers)
-        # Skills ship executables of their own, and they are the code agents
-        # actually run. Lint whatever is marked executable, so adding a skill
-        # does not silently add unlinted shell.
-        run: |
-          mapfile -t skill_bins < <(find skills -type f -perm -u+x | sort)
-          shellcheck scripts/*.sh "${skill_bins[@]}"
-
-      - name: yamllint (workflows)
-        run: yamllint .github/workflows/
+      - name: Run the release gate (same script as local runs)
+        run: ./scripts/check.sh

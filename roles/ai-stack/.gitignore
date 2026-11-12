@@ -1,4 +1,10 @@
-# --- Machine-specific, not portable (not secret, but shouldn't be shared) ---
+# Secrets — never commit these, encrypted or not.
+*.key
+*.keyfile
+*.pem
+id_rsa*
+id_ed25519*
+*.kdbx
 
 # Per-machine tuning. Copy <service>.env.example -> <service>.env.
 services/*/*.env
@@ -15,12 +21,21 @@ services/*/configuration/
 # One API key per client. The keys are the whole of the stack's access control.
 services/nginx/keys/
 
-# --- Local / tooling junk ---
+# Local tooling junk.
 .claude/
 *.log
+
+# Repo-local toolchain, built by scripts/ensure-venv.sh.
+.venv/
+.python/
+
+# Python bytecode: it records the absolute path of its source, a home directory included.
 __pycache__/
 
-# A shared drop for working files: an agent's own temp directory is not on the
-# host's filesystem, so anything the user has to open lands here instead.
+# Private secret-scan patterns for scripts/check.sh — never commit.
+.secret-patterns.local
+
+# Working files: an agent's own temp directory is not on the host's filesystem,
+# so anything the user has to see or delete lands here instead.
 work/*
 !work/.gitkeep

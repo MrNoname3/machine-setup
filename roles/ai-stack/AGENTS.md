@@ -20,6 +20,14 @@ The same command covers repositories, branches, issues and pull requests — see
 the skill for the full list. Where the bare name is not on PATH, call it at
 `~/.claude/skills/gitea/gitea-api`.
 
+## Checks run from scripts/check.sh
+
+`./scripts/check.sh` is the gate CI runs: shellcheck over every tracked shell
+script (the skills' executables included), yamllint over the workflows and a
+secret scan, in a repo-local toolchain it builds on first use. Its shared
+steps come from repo-template; files that say "Managed by repo-template" are
+overwritten by its next update, so change them there.
+
 ## A service is one file
 
 `services/<name>/<name>.container` is the service definition. `setup.sh`,
