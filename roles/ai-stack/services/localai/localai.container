@@ -26,8 +26,8 @@ Label=ai-stack.service=localai
 EnvironmentFile=__SERVICE_DIR__/localai.env
 
 # Joins the shared inter-container network so other services on this host can
-# reach the API at localai.local:8080. Requires the network to already exist
-# (podman network create AI-network) — see README "Prerequisites".
+# reach the API at localai.local:8080.
+# scripts/setup.sh creates the network if it does not exist yet.
 Network=AI-network
 NetworkAlias=localai.local
 # No published port: the API has no authentication of its own, so it is

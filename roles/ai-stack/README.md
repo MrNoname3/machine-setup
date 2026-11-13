@@ -46,11 +46,21 @@ they take from its `Volume=` lines — so none of them needs an edit.
   Vulkan backend (AMD/Intel; NVIDIA works too via its own Vulkan ICD). No GPU?
   Drop the `AddDevice=`/`GroupAdd=` lines from the
   quadlet and it runs on CPU.
-- An existing Podman network named `AI-network`
-  (`podman network create AI-network`) that other containers on this host also
-  join. The services find each other by alias on it — `ollama.local:11434`,
+- A Podman network named `AI-network` that other containers on this host can
+  also join. The services find each other by alias on it — `ollama.local:11434`,
   `localai.local:8080` — and it is the only way to reach the two that publish
-  no port.
+  no port. `setup.sh` creates it on the private subnet `10.89.21.0/24` if it
+  does not exist; set `AI_NETWORK_SUBNET` to pick another where that one is
+  taken. A network that already exists is left alone, with a warning if its
+  subnet differs. Moving one means recreating it, with every container on it
+  stopped:
+
+  ```bash
+  systemctl --user stop nginx ollama localai
+  podman network rm AI-network
+  podman network create --subnet 10.89.21.0/24 AI-network
+  systemctl --user start ollama localai nginx
+  ```
 
 ---
 
@@ -923,8 +933,8 @@ shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
 - **A stray file in `services/localai/models/` shows up in `/v1/models`** →
   LocalAI treats that directory as its model registry, so it has no placeholder
   file; `setup.sh` creates the directory instead.
-- **`podman network exists AI-network` fails in `setup.sh`** → create it:
-  `podman network create AI-network`.
+- **`setup.sh` warns that AI-network uses another subnet** → the network was
+  created by hand. Move it as shown under "Prerequisites".
 - **Commands not found from inside a sandboxed shell** (e.g. a Flatpak'd
   editor terminal) → run `podman` / `systemctl` on the host, prefixing with
   the sandbox's host escape (e.g. `flatpak-spawn --host`).
