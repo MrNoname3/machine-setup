@@ -3,7 +3,8 @@
 # Install and start the services in services/. Idempotent: safe to re-run.
 #
 # What it does, per service:
-#   - preflight checks (rootless podman + user systemd + the AI-network)
+#   - preflight checks (rootless podman + user systemd), and creates the
+#     AI-network if it does not exist
 #   - enables user lingering (so services run without an active login and start
 #     on boot) and the podman user socket
 #   - creates the host directories the quadlet's Volume= lines point at
@@ -67,8 +68,20 @@ if [ "$DRY" -eq 1 ]; then say "Dry run — no changes will be made."; fi
 command -v podman    >/dev/null 2>&1 || die "'podman' not found in PATH."
 command -v systemctl >/dev/null 2>&1 || die "'systemctl' not found (user systemd is required)."
 [ -d "$SERVICES_DIR" ] || die "No services directory: $SERVICES_DIR"
-podman network exists AI-network \
-  || die "Podman network 'AI-network' does not exist. Create it first: podman network create AI-network"
+
+# A private range, clear of podman's default 10.88.0.0/16; override it where
+# another network on the host already uses it.
+AI_NETWORK_SUBNET="${AI_NETWORK_SUBNET:-10.89.21.0/24}"
+if ! podman network exists AI-network; then
+  say "Creating podman network AI-network ($AI_NETWORK_SUBNET)"
+  run podman network create --subnet "$AI_NETWORK_SUBNET" AI-network
+else
+  subnets=$(podman network inspect AI-network --format '{{range .Subnets}}{{.Subnet}} {{end}}')
+  case " $subnets " in
+    *" $AI_NETWORK_SUBNET "*) ;;
+    *) warn "AI-network uses ${subnets% }, not $AI_NETWORK_SUBNET — see README \"Prerequisites\"." ;;
+  esac
+fi
 
 # No service named -> every directory under services/ that has a quadlet.
 if [ "${#SERVICES[@]}" -eq 0 ]; then
