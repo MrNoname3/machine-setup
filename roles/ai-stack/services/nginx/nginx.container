@@ -16,7 +16,7 @@ PartOf=ollama.service localai.service
 [Container]
 # Pinned so Renovate proposes updates as a PR; apply a bump with
 # `git pull && ./scripts/setup.sh`.
-Image=docker.io/library/nginx:1.31.6-alpine
+Image=docker.io/library/nginx:1.31.8-alpine
 ContainerName=nginx
 # What scripts/status.sh lists. Without it a container started by hand looks
 # the same as one this repo manages.
