@@ -18,7 +18,7 @@ After=network-online.target podman.socket
 # string decides which variant of every backend gets pulled at runtime. With
 # "-gpu-vulkan" the whisper backend arrives as a Vulkan build. See README
 # "GPU backend".
-Image=docker.io/localai/localai:v5.0.0-gpu-vulkan
+Image=docker.io/localai/localai:v5.0.1-gpu-vulkan
 ContainerName=localai
 # What scripts/status.sh lists. Without it a container started by hand looks
 # the same as one this repo manages.
