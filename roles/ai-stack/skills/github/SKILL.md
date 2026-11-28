@@ -33,7 +33,8 @@ github draft issue <owner/repo> "<title>" <body-file>
    `git -c user.name=<login> -c user.email=<noreply> commit …`. `push` refuses
    any unpushed commit that carries another address, so the user's private
    email never reaches GitHub.
-4. `github push fork <branch>`. It refuses a remote the user does not own.
+4. `github push fork <branch>`. It refuses a remote the user does not own, and
+   it runs no git hooks, so run the project's own checks before pushing.
 5. Write the description to a file, following the project's PR template, and
    run `github draft pr …`. Hand the user the link; they review the diff and
    text on that page and submit it themselves.

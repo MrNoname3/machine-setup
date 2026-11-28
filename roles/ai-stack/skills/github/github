@@ -69,8 +69,11 @@ scrub() { sed -E 's/gh[opsur]_[A-Za-z0-9_]{20,}/gh*_[redacted]/g'; }
 
 in_box() {
   "${PODMAN[@]}" image exists "$IMAGE" || build_image
+  # Git hooks are off: a repository's hooks would run beside the gh login, and
+  # most need tools this image does not carry.
   "${PODMAN[@]}" run --rm -i --security-opt label=disable \
     -e GH_NO_UPDATE_NOTIFIER=1 -e GH_PROMPT_DISABLED=1 \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=core.hooksPath -e GIT_CONFIG_VALUE_0=/dev/null \
     -v "$VOLUME:/root/.config/gh" -v "$(work_dir):/work" -w /work \
     "$IMAGE" "$@"
 }
