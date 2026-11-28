@@ -903,7 +903,7 @@ shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
 | `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
 | `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
 | `.github/workflows/ci.yml`, `.yamllint` | ✅ | Lint CI + its config. |
-| `renovate.json` | ✅ | Renovate config. No custom manager needed: the built-in `quadlet` manager finds the pinned images in `services/*/*.container`. |
+| `renovate.json` | ✅ | Renovate config. The built-in `quadlet` manager finds the pinned images in `services/*/*.container`, the `dockerfile` manager a Containerfile's base image; a regex manager covers a tool version in a Containerfile `ARG` under a `# renovate:` comment. |
 | `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
 | `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
 | `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret. |

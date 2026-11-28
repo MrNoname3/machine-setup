@@ -1,7 +1,23 @@
-# The image the github helper runs gh in, built locally on first use.
-FROM docker.io/library/alpine:3.24
+# The image the github helper runs gh in, built locally on first use and
+# rebuilt by the helper whenever this file changes.
+FROM docker.io/library/alpine:3.24.4
 
-RUN apk add --no-cache github-cli git jq ca-certificates
+RUN apk add --no-cache git jq ca-certificates
+
+# gh from its own releases, which Alpine's package trails by several versions;
+# the tarball is checked against the release's checksum list.
+# renovate: datasource=github-releases depName=cli/cli
+ARG GH_VERSION=2.106.0
+RUN set -eu; \
+    arch=$(apk --print-arch | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
+    base="https://github.com/cli/cli/releases/download/v${GH_VERSION}"; \
+    tarball="gh_${GH_VERSION}_linux_${arch}.tar.gz"; \
+    cd /tmp; \
+    wget -q "$base/$tarball" "$base/gh_${GH_VERSION}_checksums.txt"; \
+    grep " $tarball\$" "gh_${GH_VERSION}_checksums.txt" | sha256sum -c -s; \
+    tar -xzf "$tarball"; \
+    install -m 0755 "gh_${GH_VERSION}_linux_${arch}/bin/gh" /usr/local/bin/gh; \
+    rm -rf /tmp/gh_*
 
 # /work is the caller's directory, owned by the invoking user, whom rootless
 # podman maps to root here.
