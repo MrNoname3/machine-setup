@@ -99,12 +99,13 @@ allowed() {
 }
 
 # gh api sends a POST as soon as a field is given, unless -X GET says otherwise.
+# GraphQL is refused wherever it appears, since a query can carry a mutation.
 api_is_read() {
   local method="" fields=0 a
-  [ "${1:-}" != graphql ] || return 1
   while [ $# -gt 0 ]; do
     a=$1; shift
     case "$a" in
+      graphql|/graphql) return 1 ;;
       -X|--method) method=${1:-}; shift || true ;;
       -X*) method=${a#-X} ;;
       --method=*) method=${a#--method=} ;;
