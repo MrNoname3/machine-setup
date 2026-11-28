@@ -56,11 +56,12 @@ printed the token in plaintext. Enforcement has to come from the runner:
 
 The `github` skill follows the same pattern: gh keeps its login in a podman
 volume, the wrapper never prints it and refuses `gh auth token`, and the same
-script adds the volume's `hosts.yml` to the deny list. gh's token carries the
-`repo` scope, which reaches private repositories too, so `github logout` and
-revoking the grant on GitHub are the way out when it is no longer needed.
+script adds the volume's `hosts.yml` to the deny list. gh's login always asks
+for the `repo`, `read:org` and `gist` scopes, so the token reaches private
+repositories and gists too; `github logout` and revoking the grant on GitHub
+are the way out when it is no longer needed.
 
-Keep the token's scopes as narrow as the work needs — this one is
+Keep the Gitea token's scopes as narrow as the work needs — this one is
 `write:repository`, so even a leak buys no access to user data or issues — and
 rotate it if it is ever printed.
 
