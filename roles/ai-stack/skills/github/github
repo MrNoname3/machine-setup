@@ -150,7 +150,10 @@ cmd_push() {
         [ -n "$owner" ] || { echo "$remote pushes to $url, which is not on GitHub" >&2; exit 1; }
         [ "$owner" = "$login" ] || { echo "$remote pushes to $owner, not to $login: push to your fork" >&2; exit 1; }
       done
-      emails=$(git log --format="%ae%n%ce" "refs/heads/$branch" --not --remotes)
+      # Commits already on a GitHub remote are public there; those on any other
+      # remote, a private forge included, still count as unpublished.
+      gh_remotes=$(git remote -v | sed -nE "s#^([^[:space:]]+)[[:space:]]+(https://github\.com/|git@github\.com:).*#--remotes=\1#p" | sort -u)
+      emails=$(git log --format="%ae%n%ce" "refs/heads/$branch" --not $gh_remotes)
       other=$(printf "%s\n" "$emails" | grep -v "@users\.noreply\.github\.com$" | grep -c . || true)
       [ "$other" -eq 0 ] || { echo "$other author/committer fields on unpushed commits are not a GitHub noreply address (see: whoami)" >&2; exit 1; }
       git -c credential.helper= -c "credential.https://github.com.helper=!gh auth git-credential" \
