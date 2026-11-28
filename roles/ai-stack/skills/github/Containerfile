@@ -1,0 +1,10 @@
+# The image the github helper runs gh in, built locally on first use.
+FROM docker.io/library/alpine:3.24
+
+RUN apk add --no-cache github-cli git jq ca-certificates
+
+# /work is the caller's directory, owned by the invoking user, whom rootless
+# podman maps to root here.
+RUN git config --system --add safe.directory '*'
+
+WORKDIR /work

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Deny Claude Code's file tools access to the git credential store.
+# Deny Claude Code's file tools access to the git credential store and the
+# github skill's gh login.
 #
 # Why: the `gitea` skill keeps the token out of an agent's context by never
 # printing it — but that is a convention, and a convention only binds an agent
@@ -67,6 +68,8 @@ collect_paths() {
   # Nothing stored yet — still guard the default, so the rule is in place
   # before a credential ever lands there.
   printf '%s\n' "$HOME/.git-credentials"
+  # The github skill's gh login, in its podman volume.
+  printf '%s\n' "$HOME/.local/share/containers/storage/volumes/ai-stack-github-config/_data/hosts.yml"
 }
 
 mapfile -t PATHS < <(collect_paths | awk '!seen[$0]++')
