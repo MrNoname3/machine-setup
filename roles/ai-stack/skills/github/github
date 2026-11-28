@@ -174,7 +174,11 @@ cmd_draft() {
     pr)
       [ $# -ge 4 ] || die "usage: $SELF draft pr <owner/repo> <branch> <title> <body-file> [--base <branch>]"
       repo=$1; local branch=$2; title=$3; body=$4; shift 4
-      [ "${1:-}" != --base ] || base=${2:?--base needs a branch}
+      case "$#:${1:-}" in
+        0:) ;;
+        2:--base) base=$2 ;;
+        *) die "unexpected arguments after the body file: $*" ;;
+      esac
       [ -n "$base" ] || base=$(gh_box api "repos/$repo" --jq .default_branch)
       local login; login=$(gh_box api user --jq .login)
       url="https://github.com/$repo/compare/$base...$login:$branch?quick_pull=1&title=$(printf '%s' "$title" | uri)"
