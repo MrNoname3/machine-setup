@@ -65,7 +65,7 @@ work_dir() {
   printf '%s' "$dir"
 }
 
-scrub() { sed -E 's/gh[opsur]_[A-Za-z0-9_]{20,}/gh*_[redacted]/g'; }
+scrub() { sed -E 's/(gh[opsur]|github_pat)_[A-Za-z0-9_]{20,}/\1_[redacted]/g'; }
 
 in_box() {
   "${PODMAN[@]}" image exists "$IMAGE" || build_image
