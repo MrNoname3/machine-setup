@@ -143,11 +143,13 @@ EOF
 
 cmd_list() {
   printf 'Throwaway boxes:\n'
-  # `index .Labels "a.b"` — dotted label keys cannot be reached with dot syntax,
-  # which silently yields an empty row rather than an error.
-  "${PODMAN[@]}" ps -a --filter "label=$LABEL=1" \
-    --format "  {{.Names}}\t{{.Status}}\t{{index .Labels \"$LABEL.dir\"}}" 2>/dev/null \
-    | grep . || printf '  (none)\n'
+  # `.Label "a.b"`: a dotted key is out of reach of dot syntax, and podman 6
+  # renders .Labels in ps as a string, which `index` cannot look into.
+  local rows
+  rows=$("${PODMAN[@]}" ps -a --filter "label=$LABEL=1" \
+    --format "  {{.Names}}\t{{.Status}}\t{{.Label \"$LABEL.dir\"}}") \
+    || die "podman ps failed"
+  if [ -n "$rows" ]; then printf '%s\n' "$rows"; else printf '  (none)\n'; fi
   printf '\nThrowaway venvs:\n'
   if [ -d "$VENV_ROOT" ] && [ -n "$(ls -A "$VENV_ROOT" 2>/dev/null)" ]; then
     for d in "$VENV_ROOT"/*/; do
