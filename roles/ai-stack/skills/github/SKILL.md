@@ -58,4 +58,5 @@ its output, and give the user the code and the link. `github logout` signs out
 and deletes the stored login; the grant itself is revoked under
 https://github.com/settings/applications.
 
-`github update` rebuilds the image with current packages.
+The image is rebuilt on its own when its Containerfile changes, and the old
+one removed. `github update` rebuilds it with current packages regardless.

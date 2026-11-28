@@ -50,9 +50,30 @@ else
   die "podman is not reachable from here, and $HOST_EXEC is missing."
 fi
 
+# The image carries the hash of the Containerfile it was built from, so a
+# changed file (a Renovate bump, pulled in) rebuilds it on the next call.
+HASH_LABEL=ai-stack.containerfile-sha256
+containerfile_hash() { sha256sum "$SCRIPT_DIR/Containerfile" | cut -d' ' -f1; }
+
+image_current() {
+  [ -z "${IMAGE_OK:-}" ] || return 0
+  [ "$("${PODMAN[@]}" image inspect --format "{{index .Labels \"$HASH_LABEL\"}}" "$IMAGE" 2>/dev/null)" \
+    = "$(containerfile_hash)" ] && IMAGE_OK=1
+}
+
+# Builds the image, then removes the one it replaces.
 build_image() {
-  "${PODMAN[@]}" build -q "$@" -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" >/dev/null \
-    || die "could not build $IMAGE"
+  local old new
+  old=$("${PODMAN[@]}" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || true)
+  [ -z "$old" ] || printf '%s: rebuilding %s\n' "$SELF" "$IMAGE" >&2
+  "${PODMAN[@]}" build -q "$@" --label "$HASH_LABEL=$(containerfile_hash)" -t "$IMAGE" \
+    -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" >/dev/null || die "could not build $IMAGE"
+  new=$("${PODMAN[@]}" image inspect --format '{{.Id}}' "$IMAGE")
+  if [ -n "$old" ] && [ "$old" != "$new" ]; then
+    "${PODMAN[@]}" image rm "$old" >/dev/null 2>&1 \
+      || printf '%s: the previous image %s is still in use; remove it later\n' "$SELF" "${old:0:12}" >&2
+  fi
+  IMAGE_OK=1
 }
 
 # The mount must not expose the home directory, which holds other credentials.
@@ -68,7 +89,7 @@ work_dir() {
 scrub() { sed -E 's/(gh[opsur]|github_pat)_[A-Za-z0-9_]{20,}/\1_[redacted]/g'; }
 
 in_box() {
-  "${PODMAN[@]}" image exists "$IMAGE" || build_image
+  image_current || build_image
   # Git hooks are off: a repository's hooks would run beside the gh login, and
   # most need tools this image does not carry.
   "${PODMAN[@]}" run --rm -i --security-opt label=disable \
