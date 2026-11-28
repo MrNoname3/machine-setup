@@ -3,17 +3,31 @@ Description: Clear only the mbring the VP2 decoder allocated
  cleared a fixed 4760 rows of it, which runs past its end for streams
  with few references, such as 720p with three: the 3D engine then writes
  over whatever follows the mbring, or faults and hangs PGRAPH. Clear the
- rows the mbring has.
+ size the mbring has, in 4 KiB rows: the clear stops at 8192 rows, which
+ 256-byte rows pass at 1080p with four references. Rounding the last row
+ up stays within the mbring's 0x2000 bytes of slack.
 diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video.c b/src/gallium/drivers/nouveau/nv50/nv84_video.c
-index 0869c3319fc..562620a4bfb 100644
+index 0869c3319fc..c4894ac53a5 100644
 --- a/src/gallium/drivers/nouveau/nv50/nv84_video.c
 +++ b/src/gallium/drivers/nouveau/nv50/nv84_video.c
-@@ -494,7 +494,7 @@ nv84_create_decoder(struct pipe_context *context,
+@@ -483,8 +483,9 @@ nv84_create_decoder(struct pipe_context *context,
+        * here. */
+       color.f[0] = color.f[1] = color.f[2] = color.f[3] = 0;
+       surf.offset = dec->frame_size;
+-      surf.width = 64;
+-      surf.height = (templ->max_references + 1) * dec->frame_mbs / 4;
++      surf.width = 1024;
++      surf.height = DIV_ROUND_UP((templ->max_references + 1) * dec->frame_mbs * 0x40,
++                                 0x1000);
+       surf.depth = 1;
+       surf.base.format = PIPE_FORMAT_B8G8R8A8_UNORM;
+       surf.base.level = 0;
+@@ -494,7 +495,7 @@ nv84_create_decoder(struct pipe_context *context,
        mip.base.domain = NOUVEAU_BO_VRAM;
        mip.base.bo = dec->mbring;
        mip.base.address = dec->mbring->offset;
 -      nv50_clear_render_target_internal(context, &surf, &color, 0, 0, 64, 4760, false);
-+      nv50_clear_render_target_internal(context, &surf, &color, 0, 0, 64, surf.height, false);
++      nv50_clear_render_target_internal(context, &surf, &color, 0, 0, 1024, surf.height, false);
        surf.offset = dec->vpring->size / 2 - 0x1000;
        surf.width = 1024;
        surf.height = 1;
