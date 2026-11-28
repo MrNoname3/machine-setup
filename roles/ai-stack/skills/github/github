@@ -142,11 +142,14 @@ cmd_push() {
       # A refspec would push something other than the branch the checks read.
       case "$branch" in -*|+*|*:*) echo "$branch: give a plain local branch name" >&2; exit 1 ;; esac
       git rev-parse -q --verify "refs/heads/$branch" >/dev/null || { echo "$branch is not a local branch" >&2; exit 1; }
-      url=$(git remote get-url "$remote")
-      owner=$(printf "%s" "$url" | sed -nE "s#^(https://github\.com/|git@github\.com:)([^/]+)/.*#\2#p")
       login=$(gh api user --jq .login)
-      [ -n "$owner" ] || { echo "$remote is not a GitHub remote" >&2; exit 1; }
-      [ "$owner" = "$login" ] || { echo "$remote belongs to $owner, not to $login: push to your fork" >&2; exit 1; }
+      # Every URL git pushes to, pushurl and pushInsteadOf applied.
+      urls=$(git remote get-url --push --all "$remote")
+      for url in $urls; do
+        owner=$(printf "%s" "$url" | sed -nE "s#^(https://github\.com/|git@github\.com:)([^/]+)/.*#\2#p")
+        [ -n "$owner" ] || { echo "$remote pushes to $url, which is not on GitHub" >&2; exit 1; }
+        [ "$owner" = "$login" ] || { echo "$remote pushes to $owner, not to $login: push to your fork" >&2; exit 1; }
+      done
       emails=$(git log --format="%ae%n%ce" "refs/heads/$branch" --not --remotes)
       other=$(printf "%s\n" "$emails" | grep -v "@users\.noreply\.github\.com$" | grep -c . || true)
       [ "$other" -eq 0 ] || { echo "$other author/committer fields on unpushed commits are not a GitHub noreply address (see: whoami)" >&2; exit 1; }
