@@ -191,15 +191,13 @@
   when: appimages | selectattr('usb_devices', 'defined') | list | length > 0
   notify: Apply udev rules
 
-- name: Keep udev from replacing the MAC address of the AppImages' interfaces
-  ansible.builtin.template:
-    src: 10-appimages-mac.link.j2
-    dest: /etc/systemd/network/10-appimages-mac.link
-    owner: root
-    group: root
-    mode: "0644"
+# Earlier runs wrote this file to keep udev off Radmin VPN's TAP; its launcher
+# waits for udev before setting the MAC address itself.
+- name: Remove the former MAC address .link file of the AppImages' interfaces
+  ansible.builtin.file:
+    path: /etc/systemd/network/10-appimages-mac.link
+    state: absent
   become: true
-  when: appimages | selectattr('fixed_mac_interfaces', 'defined') | list | length > 0
   notify: Reload udev
 
 # --- Manual gate ----------------------------------------------------------
