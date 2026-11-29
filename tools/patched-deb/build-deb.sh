@@ -33,7 +33,8 @@
 #   mesa                on GeForce 8 and later cards: VA surfaces a browser
 #                       can import, safe decoder setup and teardown, the VP2
 #                       engines working on two frames at once and keeping
-#                       each picture's motion vectors apart, nv50 and nvc0
+#                       each picture's motion vectors apart, MPEG-2 on the
+#                       VP2 decoder decoded as the standard says, nv50 and nvc0
 #                       clears of video surfaces, and Wayland EGL that finds the GPU
 #                       without wl_drm (built with --keep-version).
 #

@@ -1,0 +1,104 @@
+Description: Decode MPEG-2 dual prime prediction on vp2
+ Dual prime macroblocks came out as garbage on VP2. The bitstream parser
+ treated a dual prime vector in a frame picture as a frame vector, though it
+ is a field vector kept in frame units, and dropped the differential vector.
+ It now passes the differential vector on, and the driver derives the
+ vectors for the fields of the other parity (ISO/IEC 13818-2 7.6.3.6) and
+ hands them to VP2 in PMV[.][1], where NVIDIA's driver puts them.
+diff --git a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c b/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
+index 6b2cbcb4e75..350df1d68e6 100644
+--- a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
++++ b/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
+@@ -669,6 +669,14 @@ motion_vector_frame(struct vl_mpg12_bs *bs, int s, struct pipe_mpeg12_macroblock
+       mb->PMV[1][s][0] = wrap(mb->PMV[1][s][0] + delta[0], bs->desc->f_code[s][0]);
+       mb->PMV[1][s][1] = wrap(DIV2DOWN(mb->PMV[1][s][1]) + delta[1], bs->desc->f_code[s][1]) * 2;
+ 
++   } else if (dmv) {
++      /* a dual prime vector is a field vector, kept in frame units */
++      motion_vector(bs, 0, s, dmv, delta, dmvector);
++      mb->PMV[0][s][0] = wrap(mb->PMV[0][s][0] + delta[0], bs->desc->f_code[s][0]);
++      mb->PMV[0][s][1] = wrap(DIV2DOWN(mb->PMV[0][s][1]) + delta[1], bs->desc->f_code[s][1]) * 2;
++      mb->dmvector[0] = dmvector[0];
++      mb->dmvector[1] = dmvector[1];
++
+    } else {
+       motion_vector(bs, 0, s, dmv, delta, dmvector);
+       mb->PMV[0][s][0] = wrap(mb->PMV[0][s][0] + delta[0], bs->desc->f_code[s][0]);
+@@ -697,6 +705,10 @@ motion_vector_field(struct vl_mpg12_bs *bs, int s, struct pipe_mpeg12_macroblock
+       mb->PMV[0][s][1] = wrap(mb->PMV[0][s][1] + delta[1], bs->desc->f_code[s][1]);
+       mb->PMV[1][s][0] = mb->PMV[0][s][0];
+       mb->PMV[1][s][1] = mb->PMV[0][s][1];
++      if (dmv) {
++         mb->dmvector[0] = dmvector[0];
++         mb->dmvector[1] = dmvector[1];
++      }
+    }
+ }
+ 
+diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
+index 84fa6765c50..1bc1ac45727 100644
+--- a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
++++ b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
+@@ -249,6 +249,39 @@ static inline int16_t inverse_quantize(int16_t val, uint8_t quant, int mpeg1,
+    return ret;
+ }
+ 
++/* The dual prime vector for the field of the other parity (ISO/IEC 13818-2
++ * 7.6.3.6), in field units. */
++static inline int16_t
++dual_prime(int v, int m, int dmv)
++{
++   return ((v * m + (v > 0)) >> 1) + dmv;
++}
++
++/* VP2 takes the dual prime vectors for the other parity in PMV[.][1]: in a
++ * frame picture the top field's in [0][1] and the bottom field's in [1][1],
++ * vertically in frame units like the vector itself; in a field picture the
++ * one in [0][1]. */
++static void
++nv84_dual_prime(const struct pipe_mpeg12_picture_desc *desc,
++                const struct pipe_mpeg12_macroblock *mb, uint16_t pmv[8])
++{
++   int x = mb->PMV[0][0][0], y = mb->PMV[0][0][1];
++
++   if (desc->picture_structure == PIPE_MPEG12_PICTURE_STRUCTURE_FRAME) {
++      int mt = desc->top_field_first ? 1 : 3, mb_ = 4 - mt;
++      y >>= 1;
++      pmv[2] = dual_prime(x, mt, mb->dmvector[0]);
++      pmv[3] = (dual_prime(y, mt, mb->dmvector[1]) - 1) * 2;
++      pmv[6] = dual_prime(x, mb_, mb->dmvector[0]);
++      pmv[7] = (dual_prime(y, mb_, mb->dmvector[1]) + 1) * 2;
++   } else {
++      int e = desc->picture_structure == PIPE_MPEG12_PICTURE_STRUCTURE_FIELD_TOP ? -1 : 1;
++      pmv[2] = dual_prime(x, 1, mb->dmvector[0]);
++      pmv[3] = dual_prime(y, 1, mb->dmvector[1]) + e;
++      pmv[6] = pmv[7] = 0;
++   }
++}
++
+ struct mpeg12_mb_info {
+    uint32_t index;
+    uint8_t unk4;
+@@ -289,6 +322,8 @@ nv84_decoder_vp_mpeg12_mb(struct nv84_decoder *dec,
+    info.coded_block_pattern = macrob->coded_block_pattern;
+    if (motion) {
+       memcpy(info.PMV, macrob->PMV, sizeof(info.PMV));
++      if ((info.unk5 & 3) == PIPE_MPEG12_MO_TYPE_DUAL_PRIME)
++         nv84_dual_prime(desc, macrob, info.PMV);
+    }
+    blocks = macrob->blocks;
+    for (mask = 0x20, block_index = 0; mask > 0; mask >>= 1, block_index++) {
+diff --git a/src/gallium/include/pipe/p_video_state.h b/src/gallium/include/pipe/p_video_state.h
+index e16c9628d4a..fc285770e79 100644
+--- a/src/gallium/include/pipe/p_video_state.h
++++ b/src/gallium/include/pipe/p_video_state.h
+@@ -310,6 +310,9 @@ struct pipe_mpeg12_macroblock
+    /* see Table 7-7 in the spec */
+    short PMV[2][2][2];
+ 
++   /* dual prime: the differential motion vector, see section 7.6.3.6 */
++   short dmvector[2];
++
+    /* see figure 6.10-12 in the spec */
+    unsigned short coded_block_pattern;
+ 

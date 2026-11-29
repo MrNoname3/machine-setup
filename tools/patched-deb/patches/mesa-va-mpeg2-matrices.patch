@@ -1,0 +1,72 @@
+Description: Don't transpose mpeg2 quantiser matrices
+ VA-API passes the MPEG-2 quantiser matrices in zigzag scan order.
+ reverse_inverse_zscan turned them into column order instead of the raster
+ order of the picture description, so drivers got the transposed matrix.
+ The default intra matrix is nearly symmetric, which kept the error small;
+ asymmetric matrices from the stream decode visibly wrong.
+ .
+ Use vl_zscan_normal to put the matrices back in raster order, the order
+ the VDPAU frontend already passes.
+ .
+ Tested on a GeForce GT 240M (VP4) against FFmpeg's software decoding of
+ the MPEG-2 conformance streams (ISO/IEC 13818-4) and of DVD and TV
+ samples: intra frames now differ by at most 1, within the IDCT tolerance
+ of the standard, where they differed by up to 30. A clip with an
+ asymmetric intra matrix went from 23 to 73 dB. The radeon and radeonsi
+ drivers read the same matrices, so this should fix them too; not tested
+ on AMD hardware.
+Author: Francesco Stimola <francesco-stimola@users.noreply.github.com>
+diff --git a/src/gallium/frontends/va/picture_mpeg12.c b/src/gallium/frontends/va/picture_mpeg12.c
+index daf95f7..68cc506 100644
+--- a/src/gallium/frontends/va/picture_mpeg12.c
++++ b/src/gallium/frontends/va/picture_mpeg12.c
+@@ -26,19 +26,7 @@
+  **************************************************************************/
+ 
+ #include "va_private.h"
+-
+-const int reverse_inverse_zscan[] =
+-{
+-   /* Reverse inverse z scan pattern */
+-    0,  2,  3,  9, 10, 20, 21, 35,
+-    1,  4,  8, 11, 19, 22, 34, 36,
+-    5,  7, 12, 18, 23, 33, 37, 48,
+-    6, 13, 17, 24, 32, 38, 47, 49,
+-   14, 16, 25, 31, 39, 46, 50, 57,
+-   15, 26, 30, 40, 45, 51, 56, 58,
+-   27, 29, 41, 44, 52, 55, 59, 62,
+-   28, 42, 43, 53, 54, 60, 61, 63,
+-};
++#include "util/vl_zscan_data.h"
+ 
+ void vlVaHandlePictureParameterBufferMPEG12(vlVaDriver *drv, vlVaContext *context, vlVaBuffer *buf)
+ {
+@@ -84,22 +72,20 @@ void vlVaHandleIQMatrixBufferMPEG12(vlVaContext *context, vlVaBuffer *buf)
+ 
+    assert(buf->size >= sizeof(VAIQMatrixBufferMPEG2) && buf->num_elements == 1);
+    if (mpeg2->load_intra_quantiser_matrix) {
+-      /* The quantiser matrix that VAAPI provides has been applied
+-         with inverse z-scan. However, what we expect in MPEG2
+-         picture description is the original order. Therefore,
+-         we need to reverse it back to its original order.
++      /* VA-API gives the quantiser matrices in zigzag scan order, the
++         MPEG2 picture description has them in raster order.
+       */
+       for (int i = 0; i < 64; i++)
+-         temp_intra_matrix[i] =
+-            mpeg2->intra_quantiser_matrix[reverse_inverse_zscan[i]];
++         temp_intra_matrix[vl_zscan_normal[i]] =
++            mpeg2->intra_quantiser_matrix[i];
+       context->desc.mpeg12.intra_matrix = temp_intra_matrix;
+    } else
+       context->desc.mpeg12.intra_matrix = NULL;
+ 
+    if (mpeg2->load_non_intra_quantiser_matrix) {
+       for (int i = 0; i < 64; i++)
+-         temp_nonintra_matrix[i] =
+-            mpeg2->non_intra_quantiser_matrix[reverse_inverse_zscan[i]];
++         temp_nonintra_matrix[vl_zscan_normal[i]] =
++            mpeg2->non_intra_quantiser_matrix[i];
+       context->desc.mpeg12.non_intra_matrix = temp_nonintra_matrix;
+    } else
+       context->desc.mpeg12.non_intra_matrix = NULL;

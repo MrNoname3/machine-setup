@@ -1,0 +1,83 @@
+Description: Dequantise non-intra MPEG-2 blocks on vp2 as the spec says
+ The VP2 MPEG-2 path dequantised every coefficient with the intra formula,
+ QF * quantiser_scale * W / 16. Non-intra blocks also take sign(QF) *
+ quantiser_scale (ISO/IEC 13818-2, 7.4.2.3), so P and B pictures were off by
+ half a quantiser step and drifted far beyond the IDCT tolerance. The
+ bitstream parser now passes the macroblock's quantiser_scale along with its
+ blocks, and the result is clamped before it is narrowed to 16 bits, so large
+ coefficients no longer wrap.
+diff --git a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c b/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
+index 4bc2f115cfb..7a9e413cc6c 100644
+--- a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
++++ b/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
+@@ -948,6 +948,7 @@ decode_slice(struct vl_mpg12_bs *bs, struct pipe_video_buffer *target)
+ 
+       if (mb.macroblock_type & (PIPE_MPEG12_MB_TYPE_INTRA | PIPE_MPEG12_MB_TYPE_PATTERN)) {
+          memset(dct_blocks, 0, sizeof(dct_blocks));
++         mb.quantiser_scale = dct_scale;
+          decode_dct(bs, &mb, dct_scale);
+       } else
+          mb.coded_block_pattern = 0;
+diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
+index 5f638331a66..7610e76d7dc 100644
+--- a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
++++ b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
+@@ -227,8 +227,15 @@ nv84_decoder_vp_h264(struct nv84_decoder *dec,
+    PUSH_KICK (push);
+ }
+ 
+-static inline int16_t inverse_quantize(int16_t val, uint8_t quant, int mpeg1) {
+-   int16_t ret = val * quant / 16;
++/* val is QF * quantiser_scale; non-intra blocks add sign(QF) * quantiser_scale
++ * (ISO/IEC 13818-2 7.4.2.3). */
++static inline int16_t inverse_quantize(int16_t val, uint8_t quant, int mpeg1,
++                                       int intra, int scale) {
++   int ret;
++   if (intra)
++      ret = val * quant / 16;
++   else
++      ret = (2 * val + (val > 0 ? scale : val < 0 ? -scale : 0)) * quant / 32;
+    if (mpeg1 && ret) {
+       if (ret > 0)
+          ret = (ret - 1) | 1;
+@@ -346,7 +353,7 @@ nv84_decoder_vp_mpeg12_mb(struct nv84_decoder *dec,
+             i += (shift - 1) / 2;
+             bmask0 >>= shift - 1;
+             *dec->mpeg12_data++ = dec->zscan[i] * 2;
+-            tmp = inverse_quantize(blocks[i], quant_matrix[i], mpeg1);
++            tmp = inverse_quantize(blocks[i], quant_matrix[i], mpeg1, intra, macrob->quantiser_scale);
+             *dec->mpeg12_data++ = tmp;
+             sum += tmp;
+             count++;
+@@ -358,7 +365,7 @@ nv84_decoder_vp_mpeg12_mb(struct nv84_decoder *dec,
+             i += (shift - 1) / 2;
+             bmask1 >>= shift - 1;
+             *dec->mpeg12_data++ = dec->zscan[i] * 2;
+-            tmp = inverse_quantize(blocks[i], quant_matrix[i], mpeg1);
++            tmp = inverse_quantize(blocks[i], quant_matrix[i], mpeg1, intra, macrob->quantiser_scale);
+             *dec->mpeg12_data++ = tmp;
+             sum += tmp;
+             count++;
+@@ -405,7 +412,7 @@ nv84_decoder_vp_mpeg12_mb(struct nv84_decoder *dec,
+             while (likely(i < 64 && !(tmp = blocks[i]))) i++;
+             if (i >= 64) break;
+             *dec->mpeg12_data++ = dec->zscan[i] * 2;
+-            tmp = inverse_quantize(tmp, quant_matrix[i], mpeg1);
++            tmp = inverse_quantize(tmp, quant_matrix[i], mpeg1, intra, macrob->quantiser_scale);
+             *dec->mpeg12_data++ = tmp;
+             sum += tmp;
+             count++;
+diff --git a/src/gallium/include/pipe/p_video_state.h b/src/gallium/include/pipe/p_video_state.h
+index 1f801ee743b..2ec415ae434 100644
+--- a/src/gallium/include/pipe/p_video_state.h
++++ b/src/gallium/include/pipe/p_video_state.h
+@@ -314,6 +314,9 @@ struct pipe_mpeg12_macroblock
+    /* see figure 6.10-12 in the spec */
+    short *blocks;
+ 
++   /* quantiser_scale the blocks are multiplied by, see section 7.4.2.2 */
++   unsigned char quantiser_scale;
++
+    /* Number of skipped macroblocks after this macroblock */
+    unsigned short num_skipped_macroblocks;
+ };
