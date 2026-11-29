@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install this repo's global agent rules for both Claude Code and opencode.
+# Install this repo's global agent rules for Claude Code, opencode and Codex.
 #
 # Why global and not per-project: the rules here are about the machine, not
 # about any one repository — "don't install things on the host" is as true in
@@ -18,6 +18,7 @@
 #                                    the Claude Code file, but relying on a
 #                                    fallback makes the behaviour depend on
 #                                    what else exists, so write both)
+#   ~/.codex/AGENTS.md               read by Codex ($CODEX_HOME if set)
 #
 # Idempotent: safe to re-run.
 #
@@ -28,7 +29,7 @@ usage() {
 Usage: scripts/install-agent-rules.sh [--dry-run] [--remove] [-h|--help]
 
 Insert (or refresh) this repo's rules/*.md as a marked block in the global
-instruction files that Claude Code and opencode read.
+instruction files that Claude Code, opencode and Codex read.
 
 Options:
   --dry-run   Show what would be written, without changing anything.
@@ -76,6 +77,7 @@ fi
 TARGETS=(
   "$HOME/.claude/CLAUDE.md"
   "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md"
+  "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
 )
 
 # Build the block once: every rules/*.md, in name order so the result is stable.

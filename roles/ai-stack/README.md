@@ -807,16 +807,17 @@ and opencode's sandboxing rule refuses a bare name outside this repository.
 
 Some instructions are about the machine rather than any one repository — "don't
 install things on the host" is as true in a scratch directory as in a checkout.
-Those live in `rules/` and are installed as a marked block in the files both
-tools read globally:
+Those live in `rules/` and are installed as a marked block in the files each
+tool reads globally:
 
 ```bash
 ./scripts/install-agent-rules.sh     # --dry-run to preview, --remove to undo
 ```
 
-It writes `~/.claude/CLAUDE.md` (Claude Code) and `~/.config/opencode/AGENTS.md`
-(opencode), touching only the text between its own markers, and refuses to run
-inside a flatpak sandbox where the second path is redirected.
+It writes `~/.claude/CLAUDE.md` (Claude Code), `~/.config/opencode/AGENTS.md`
+(opencode) and `~/.codex/AGENTS.md` (Codex), touching only the text between its
+own markers, and refuses to run inside a flatpak sandbox where the opencode path
+is redirected.
 
 A rule reaches the local model reliably; a skill's description alone does not.
 It reached for `scratch` only once the rule was in place, and it still writes
