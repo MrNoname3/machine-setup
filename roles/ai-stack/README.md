@@ -781,11 +781,11 @@ needed.
 
 ## Agent skills
 
-`skills/` holds skills for coding agents. Both Claude Code and opencode
-discover skills in `~/.claude/skills/`, so one copy serves both:
+`skills/` holds skills for coding agents. Claude Code discovers skills in
+`~/.claude/skills/`, Codex in `~/.agents/skills/`, and opencode in both:
 
 ```bash
-./scripts/install-skills.sh      # symlinks skills/* there, helpers onto PATH
+./scripts/install-skills.sh      # symlinks skills/* into both, helpers onto PATH
 ```
 
 Symlinks, not copies — `git pull` is the whole update procedure.

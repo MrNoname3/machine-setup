@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Install this repo's agent skills for both Claude Code and opencode.
+# Install this repo's agent skills for Claude Code, opencode and Codex.
 #
-# Both tools discover skills in ~/.claude/skills/<name>/SKILL.md (opencode
-# reads that path as well as its own), so a single symlink per skill serves
-# both. Symlinks rather than copies: editing the repo updates the installed
-# skill immediately, and `git pull` is the whole update procedure.
+# Claude Code reads ~/.claude/skills/<name>/SKILL.md and Codex reads
+# ~/.agents/skills/<name>/SKILL.md; opencode reads both, and a skill found in
+# both is loaded once. Symlinks rather than copies: editing the repo updates
+# the installed skill immediately, and `git pull` is the whole update procedure.
 #
 # Idempotent: safe to re-run.
 #
@@ -15,8 +15,9 @@ usage() {
   cat <<'EOF'
 Usage: scripts/install-skills.sh [--dry-run] [-h|--help]
 
-Symlink every skill in skills/ into ~/.claude/skills/ (read by both Claude
-Code and opencode), and put executable helpers on PATH via ~/.local/bin.
+Symlink every skill in skills/ into ~/.claude/skills/ (Claude Code, opencode)
+and ~/.agents/skills/ (Codex, opencode), and put executable helpers on PATH via
+~/.local/bin.
 
 Options:
   --dry-run   Show what would be done, without changing anything.
@@ -37,7 +38,7 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 SRC_DIR="$REPO_DIR/skills"
-SKILL_DST="$HOME/.claude/skills"
+SKILL_DSTS=("$HOME/.claude/skills" "$HOME/.agents/skills")
 BIN_DST="$HOME/.local/bin"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -47,22 +48,23 @@ run()  { if [ "$DRY" -eq 1 ]; then printf '\033[1;36m[dry-run]\033[0m %s\n' "$*"
 
 [ -d "$SRC_DIR" ] || die "no skills/ directory in $REPO_DIR"
 
-run mkdir -p "$SKILL_DST" "$BIN_DST"
+run mkdir -p "${SKILL_DSTS[@]}" "$BIN_DST"
 
 for skill in "$SRC_DIR"/*/; do
   [ -f "${skill}SKILL.md" ] || continue
   name=$(basename "$skill")
-  link="$SKILL_DST/$name"
 
-  # Refuse to clobber a real directory that is not ours — that would be
-  # someone else's skill of the same name.
-  if [ -e "$link" ] && [ ! -L "$link" ]; then
-    warn "$link exists and is not a symlink — skipping $name"
-    continue
-  fi
-
-  say "skill '$name' -> $link"
-  run ln -sfn "${skill%/}" "$link"
+  for dst in "${SKILL_DSTS[@]}"; do
+    link="$dst/$name"
+    # Refuse to clobber a real directory that is not ours — that would be
+    # someone else's skill of the same name.
+    if [ -e "$link" ] && [ ! -L "$link" ]; then
+      warn "$link exists and is not a symlink — skipping it"
+      continue
+    fi
+    say "skill '$name' -> $link"
+    run ln -sfn "${skill%/}" "$link"
+  done
 
   # Executables shipped with the skill go on PATH too, so agents can call
   # them by bare name from any directory.
@@ -85,4 +87,4 @@ esac
 
 echo
 say "Installed skills:"
-ls -l "$SKILL_DST"
+for dst in "${SKILL_DSTS[@]}"; do ls -l "$dst"; done
