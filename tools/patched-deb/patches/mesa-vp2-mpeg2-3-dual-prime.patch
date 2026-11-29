@@ -36,7 +36,7 @@ index 6b2cbcb4e75..350df1d68e6 100644
  }
  
 diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
-index 84fa6765c50..1bc1ac45727 100644
+index 20948baa5ad..3e890e54f0c 100644
 --- a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
 +++ b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
 @@ -249,6 +249,39 @@ static inline int16_t inverse_quantize(int16_t val, uint8_t quant, int mpeg1,
@@ -89,10 +89,10 @@ index 84fa6765c50..1bc1ac45727 100644
     blocks = macrob->blocks;
     for (mask = 0x20, block_index = 0; mask > 0; mask >>= 1, block_index++) {
 diff --git a/src/gallium/include/pipe/p_video_state.h b/src/gallium/include/pipe/p_video_state.h
-index e16c9628d4a..fc285770e79 100644
+index 2ec415ae434..7cc49629abf 100644
 --- a/src/gallium/include/pipe/p_video_state.h
 +++ b/src/gallium/include/pipe/p_video_state.h
-@@ -310,6 +310,9 @@ struct pipe_mpeg12_macroblock
+@@ -308,6 +308,9 @@ struct pipe_mpeg12_macroblock
     /* see Table 7-7 in the spec */
     short PMV[2][2][2];
  

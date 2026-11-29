@@ -5,8 +5,8 @@ Description: Decode MPEG-2 field pictures on vp2
  field: the header takes the field's macroblock count, marks the second field
  of a frame in bit 0 of the word at 0x28 and is never marked progressive, and
  the macroblock entries take the field motion type where frame pictures put
- the frame motion type. The VA frontend now passes on whether a field picture
- is a frame's second field.
+ the frame motion type. A field is the second one when it follows the field
+ of the other parity in the same target, as the two fields of a frame do.
 diff --git a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c b/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
 index 7a9e413cc6c..6b2cbcb4e75 100644
 --- a/src/gallium/auxiliary/vl/vl_mpeg12_bitstream.c
@@ -37,8 +37,23 @@ index 7a9e413cc6c..6b2cbcb4e75 100644
     }
  }
  
+diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video.h b/src/gallium/drivers/nouveau/nv50/nv84_video.h
+index 197bf57d876..0ca6c7d8b42 100644
+--- a/src/gallium/drivers/nouveau/nv50/nv84_video.h
++++ b/src/gallium/drivers/nouveau/nv50/nv84_video.h
+@@ -107,6 +107,10 @@ struct nv84_decoder {
+    const int *zscan;
+    uint8_t mpeg12_intra_matrix[64];
+    uint8_t mpeg12_non_intra_matrix[64];
++   /* Target and structure of the last MPEG-2 picture, to tell the second
++    * field of a frame from the first one. */
++   struct nv84_video_buffer *mpeg12_last_target;
++   unsigned mpeg12_last_structure;
+ };
+ 
+ static inline uint32_t mb(uint32_t coord)
 diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
-index 7610e76d7dc..84fa6765c50 100644
+index 7610e76d7dc..20948baa5ad 100644
 --- a/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
 +++ b/src/gallium/drivers/nouveau/nv50/nv84_video_vp.c
 @@ -283,7 +283,9 @@ nv84_decoder_vp_mpeg12_mb(struct nv84_decoder *dec,
@@ -52,7 +67,15 @@ index 7610e76d7dc..84fa6765c50 100644
     info.coded_block_pattern = macrob->coded_block_pattern;
     if (motion) {
        memcpy(info.PMV, macrob->PMV, sizeof(info.PMV));
-@@ -521,15 +523,18 @@ nv84_decoder_vp_mpeg12(struct nv84_decoder *dec,
+@@ -504,6 +506,7 @@ nv84_decoder_vp_mpeg12(struct nv84_decoder *dec,
+       { dec->mpeg12_bo, NOUVEAU_BO_RDWR | NOUVEAU_BO_GART },
+    };
+    int i, num_refs = ARRAY_SIZE(bo_refs);
++   bool second_field;
+    struct mpeg12_header header = {0};
+    struct nv50_miptree *y = nv50_miptree(dest->resources[0]);
+    struct nv50_miptree *uv = nv50_miptree(dest->resources[1]);
+@@ -521,15 +524,27 @@ nv84_decoder_vp_mpeg12(struct nv84_decoder *dec,
     header.luma_bottom_size = y->layer_stride;
     header.chroma_top_size = uv->layer_stride;
     header.mbs = mb(dec->base.width) * mb(dec->base.height);
@@ -69,37 +92,16 @@ index 7610e76d7dc..84fa6765c50 100644
     header.frames = 1 + (desc->ref[0] != NULL) + (desc->ref[1] != NULL);
     header.picture_structure = desc->picture_structure;
 -   header.unk28 = 0x50100;
-+   header.unk28 = 0x50100 | desc->second_field;
++   /* The two fields of a frame are decoded one after the other into the same
++    * target, so the second one follows the first field of the other parity. */
++   second_field = desc->picture_structure != PIPE_MPEG12_PICTURE_STRUCTURE_FRAME &&
++      dec->mpeg12_last_target == dest &&
++      dec->mpeg12_last_structure != PIPE_MPEG12_PICTURE_STRUCTURE_FRAME &&
++      dec->mpeg12_last_structure != desc->picture_structure;
++   dec->mpeg12_last_target = dest;
++   dec->mpeg12_last_structure = second_field ? PIPE_MPEG12_PICTURE_STRUCTURE_FRAME :
++      desc->picture_structure;
++   header.unk28 = 0x50100 | second_field;
  
     memcpy(dec->mpeg12_bo->map, &header, sizeof(header));
  
-diff --git a/src/gallium/frontends/va/picture_mpeg12.c b/src/gallium/frontends/va/picture_mpeg12.c
-index daf95f7403c..545879b42c2 100644
---- a/src/gallium/frontends/va/picture_mpeg12.c
-+++ b/src/gallium/frontends/va/picture_mpeg12.c
-@@ -71,9 +71,11 @@ void vlVaHandlePictureParameterBufferMPEG12(vlVaDriver *drv, vlVaContext *contex
-       mpeg2->picture_coding_extension.bits.intra_vlc_format;
-    context->desc.mpeg12.alternate_scan =
-       mpeg2->picture_coding_extension.bits.alternate_scan;
-+   context->desc.mpeg12.second_field =
-+      mpeg2->picture_coding_extension.bits.picture_structure != PIPE_MPEG12_PICTURE_STRUCTURE_FRAME &&
-+      !mpeg2->picture_coding_extension.bits.is_first_field;
-    /*repeat_first_field*/
-    /*progressive_frame*/
--   /*is_first_field*/
- }
- 
- void vlVaHandleIQMatrixBufferMPEG12(vlVaContext *context, vlVaBuffer *buf)
-diff --git a/src/gallium/include/pipe/p_video_state.h b/src/gallium/include/pipe/p_video_state.h
-index 2ec415ae434..e16c9628d4a 100644
---- a/src/gallium/include/pipe/p_video_state.h
-+++ b/src/gallium/include/pipe/p_video_state.h
-@@ -268,6 +268,8 @@ struct pipe_mpeg12_picture_desc
-    unsigned intra_dc_precision;
-    unsigned f_code[2][2];
-    unsigned top_field_first;
-+   /* the second field of a frame coded as two field pictures */
-+   unsigned second_field;
-    unsigned full_pel_forward_vector;
-    unsigned full_pel_backward_vector;
-    unsigned num_slices;
