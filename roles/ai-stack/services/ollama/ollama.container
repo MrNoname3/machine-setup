@@ -16,7 +16,7 @@ After=network-online.target podman.socket
 # The plain image carries a Vulkan backend alongside ROCm and picks one at
 # startup. Vulkan is the faster of the two on this card; a "-rocm" tag works
 # too. See README "GPU backend".
-Image=docker.io/ollama/ollama:0.40.18
+Image=docker.io/ollama/ollama:0.40.19
 ContainerName=ollama
 # What scripts/status.sh lists. Without it a container started by hand looks
 # the same as one this repo manages.
