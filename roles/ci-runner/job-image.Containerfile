@@ -9,9 +9,9 @@
 # builds it FROM this one, so the runners keep the layers below once.
 # .github/workflows/job-image.yml builds and pushes it.
 
-FROM docker.io/library/node:24.22.2-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446 AS node
+FROM docker.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS node
 
-FROM docker.io/library/ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c
+FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
 # scripts/cleanup.sh keeps the newest image carrying this label and removes the
 # older untagged ones once no container uses them.
 LABEL gitea-act-runner.job-image="true"
