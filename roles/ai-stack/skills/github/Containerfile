@@ -1,6 +1,6 @@
 # The image the github helper runs gh in, built locally on first use and
 # rebuilt by the helper whenever this file changes.
-FROM docker.io/library/alpine:3.24.4
+FROM docker.io/library/alpine:3.25.0
 
 RUN apk add --no-cache git jq ca-certificates
 
