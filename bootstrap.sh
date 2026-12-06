@@ -134,25 +134,30 @@ REVISION="$TARGET @ $(git -C "$REPO_DIR" rev-parse --short HEAD)"
 mapfile -t HOSTS < <(awk '!/^[[:space:]]*($|#|\[)/ {print $1}' "$REPO_DIR/inventory.ini" | sort -u)
 [ "${#HOSTS[@]}" -gt 0 ] || die "no hosts found in inventory.ini"
 
-# Suggest the host matching this OS as the default menu choice.
+# Suggest the host matching this OS as the default menu choice; a machine named
+# after an inventory host is that host.
 DEFAULT=""
-case "$OS_FAMILY" in
-  bazzite) DEFAULT=desktop-bazzite ;;
-  debian)
-    # Mint on a Phenom CPU is the Phenom desktop, other Mint the laptop; plain
-    # Debian is the tablet image's system.
-    case "${ID:-}" in
-      debian) DEFAULT=tablet-miix ;;
-      *)
-        if grep -q "Phenom" /proc/cpuinfo; then
-          DEFAULT=desktop-phenom
-        else
-          DEFAULT=laptop-old
-        fi
-        ;;
-    esac
-    ;;
-esac
+if printf '%s\n' "${HOSTS[@]}" | grep -qx "$(hostname)"; then
+  DEFAULT=$(hostname)
+else
+  case "$OS_FAMILY" in
+    bazzite) DEFAULT=desktop-bazzite ;;
+    debian)
+      # Mint on a Phenom CPU is the Phenom desktop, other Mint the laptop; plain
+      # Debian is the tablet image's system.
+      case "${ID:-}" in
+        debian) DEFAULT=tablet-miix ;;
+        *)
+          if grep -q "Phenom" /proc/cpuinfo; then
+            DEFAULT=desktop-phenom
+          else
+            DEFAULT=laptop-old
+          fi
+          ;;
+      esac
+      ;;
+  esac
+fi
 
 RUN=no
 if [ -n "$HOST" ]; then
