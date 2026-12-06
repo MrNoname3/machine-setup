@@ -1,6 +1,7 @@
 ---
 # disk-health role: smartd watches every drive, systemd timers start the SMART
-# self-tests and scrub every mounted btrfs filesystem, and a problem becomes a
+# self-tests and scrub every mounted btrfs filesystem, rewrite the ones on
+# drives that lose charge (disk_health_refresh_models), and a problem becomes a
 # desktop notification (replayed at the next login if nobody was logged in).
 # The timers find the drives and filesystems when they run, so a new one is
 # covered without another playbook run. Hard disks keep their heads loaded: no
@@ -58,6 +59,14 @@
         - disk-health-smartd
         - disk-health-selftest
         - disk-health-scrub
+
+    - name: Install the rewrite script
+      ansible.builtin.template:
+        src: disk-health-refresh.j2
+        dest: /usr/local/libexec/disk-health-refresh
+        owner: root
+        group: root
+        mode: "0755"
 
     - name: Install the login-time alert replay
       ansible.builtin.copy:
@@ -160,6 +169,7 @@
       loop:
         - disk-health-selftest@.service
         - disk-health-scrub.service
+        - disk-health-refresh.service
         - disk-health-failed@.service
       register: disk_health_units
 
@@ -185,6 +195,15 @@
         group: root
         mode: "0644"
       register: disk_health_scrub_timer
+
+    - name: Install the rewrite timer
+      ansible.builtin.template:
+        src: disk-health-refresh.timer.j2
+        dest: /etc/systemd/system/disk-health-refresh.timer
+        owner: root
+        group: root
+        mode: "0644"
+      register: disk_health_refresh_timer
 
     # Earlier runs scheduled one scrub per filesystem (disk-health-scrub@<uuid>).
     - name: Find the per-filesystem scrub timers
@@ -218,6 +237,7 @@
       when: >-
         disk_health_units is changed or disk_health_selftest_timers is changed
         or disk_health_scrub_timer is changed or disk_health_old_scrub_units is changed
+        or disk_health_refresh_timer is changed
         or disk_health_smartd_dropin is changed or disk_health_hdd_units is changed
 
     - name: Run smartd
@@ -233,11 +253,14 @@
         state: started
       loop: [short, long]
 
-    - name: Enable the scrub timer
+    - name: Enable the scrub and rewrite timers
       ansible.builtin.systemd_service:
-        name: disk-health-scrub.timer
+        name: "{{ item }}"
         enabled: true
         state: started
+      loop:
+        - disk-health-scrub.timer
+        - disk-health-refresh.timer
 
     # A dry run has not installed the unit yet.
     - name: Keep the heads loaded after resume

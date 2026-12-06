@@ -1,0 +1,11 @@
+# {{ ansible_managed }} (disk-health role)
+[Unit]
+Description=Rewrite of the btrfs filesystems on drives that lose charge ({{ disk_health_refresh }})
+
+[Timer]
+OnCalendar={{ disk_health_refresh }}
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

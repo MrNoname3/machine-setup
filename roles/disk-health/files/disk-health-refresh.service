@@ -1,0 +1,10 @@
+[Unit]
+Description=Rewrite of the btrfs filesystems on drives that lose charge
+OnFailure=disk-health-failed@%n.service
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+# One btrfs job at a time: a scrub and a balance due together run in turn.
+ExecStart=/usr/bin/flock /run/disk-health-btrfs.lock /usr/local/libexec/disk-health-refresh

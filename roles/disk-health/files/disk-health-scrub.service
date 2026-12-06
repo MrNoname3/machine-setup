@@ -6,4 +6,5 @@ OnFailure=disk-health-failed@%n.service
 Type=oneshot
 Nice=19
 IOSchedulingClass=idle
-ExecStart=/usr/local/libexec/disk-health-scrub
+# One btrfs job at a time: a scrub and a balance due together run in turn.
+ExecStart=/usr/bin/flock /run/disk-health-btrfs.lock /usr/local/libexec/disk-health-scrub
