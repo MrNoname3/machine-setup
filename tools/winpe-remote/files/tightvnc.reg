@@ -1,0 +1,20 @@
+Windows Registry Editor Version 5.00
+
+; No password, but reachable only from the machine itself: the client comes in
+; through an SSH tunnel. Application mode reads HKCU, service mode HKLM.
+
+[HKEY_CURRENT_USER\Software\TightVNC\Server]
+"UseVncAuthentication"=dword:00000000
+"UseControlAuthentication"=dword:00000000
+"AllowLoopback"=dword:00000001
+"LoopbackOnly"=dword:00000001
+"AcceptHttpConnections"=dword:00000000
+"RemoveWallpaper"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\TightVNC\Server]
+"UseVncAuthentication"=dword:00000000
+"UseControlAuthentication"=dword:00000000
+"AllowLoopback"=dword:00000001
+"LoopbackOnly"=dword:00000001
+"AcceptHttpConnections"=dword:00000000
+"RemoveWallpaper"=dword:00000000

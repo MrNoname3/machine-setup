@@ -1,0 +1,12 @@
+# The tools winpe.sh and test-vm.sh run instead of installing them on the
+# host: vncdotool to drive the PE's screen, QEMU to boot the ISO for a test.
+FROM docker.io/library/ubuntu:24.04
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      qemu-system-x86 qemu-utils python3-venv \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv /opt/vnc \
+ && /opt/vnc/bin/pip install --no-cache-dir vncdotool==1.4.2 \
+ && ln -s /opt/vnc/bin/vncdo /usr/local/bin/vncdo

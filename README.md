@@ -56,7 +56,8 @@ machine-setup/
 │   ├── patched-deb/             # Debian/Ubuntu packages rebuilt with our patches (iwd, i965)
 │   ├── rescue-usb/              # SystemRescue stick that is driven over SSH
 │   ├── resource-top/            # memory and CPU use per program
-│   └── tablet-image/            # Debian + Phosh disk image for Bay Trail tablets
+│   ├── tablet-image/            # Debian + Phosh disk image for Bay Trail tablets
+│   └── winpe-remote/            # Windows PE stick that is driven over SSH and VNC
 ├── work/                        # working files; in the repo, out of git (see AGENTS.md)
 ├── site.yml                     # maps each host to its enabled roles
 ├── group_vars/

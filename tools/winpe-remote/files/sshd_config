@@ -1,0 +1,12 @@
+# WinPE runs everything as SYSTEM and has no user database, so file ownership
+# checks cannot pass; the keys are the only way in.
+Port 22
+HostKey __PROGRAMDATA__/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile __PROGRAMDATA__/ssh/authorized_keys
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+StrictModes no
+AllowTcpForwarding yes
+# sshd looks for a relative sftp-server.exe in its working directory, not its own.
+Subsystem sftp X:/Remote/OpenSSH/sftp-server.exe
