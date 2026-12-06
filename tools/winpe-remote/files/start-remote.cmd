@@ -10,6 +10,9 @@ if exist "%R%\drivers" (
   echo Loading drivers from %R%\drivers
   for /r "%R%\drivers" %%i in (*.inf) do drvload "%%i"
 )
+rem Windows' inbox nForce driver, netnvm64, fails to start (Code 10) on some
+rem boards unless the adapter has a NetworkAddress set; it gets a random one.
+for /f "delims=" %%k in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}" /s /f netnvm64.inf /d 2^>nul ^| findstr /b HKEY') do call :nforce "%%k"
 wpeutil InitializeNetwork >nul
 wpeutil DisableFirewall >nul
 
@@ -42,3 +45,16 @@ sc query sshd | findstr STATE
 netstat -an | findstr /c:"127.0.0.1:5900"
 timeout /t 15 >nul
 goto show
+
+:nforce
+reg query %1 /v NetworkAddress >nul 2>&1 && exit /b
+rem A locally administered unicast address: 02 and five random bytes.
+cmd /c exit %RANDOM%
+set "a=%=ExitCode%"
+cmd /c exit %RANDOM%
+set "b=%=ExitCode%"
+cmd /c exit %RANDOM%
+set "c=%=ExitCode%"
+reg add %1 /v NetworkAddress /t REG_SZ /d 02%a:~-4%%b:~-4%%c:~-2% /f >nul
+for /f "tokens=2,*" %%a in ('reg query %1 /v DeviceInstanceID ^| findstr DeviceInstanceID') do pnputil /restart-device "%%b" >nul
+exit /b

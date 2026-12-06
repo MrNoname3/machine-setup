@@ -17,6 +17,7 @@ The ISO goes onto a [Ventoy](https://www.ventoy.net/) stick as it is, next to
 | **Host key** | fixed, created on the first build and reused, so the client can verify it is talking to this image |
 | **VNC** | TightVNC on `127.0.0.1:5900` only, without a password, reached through an SSH tunnel |
 | **Firewall** | off (`wpeutil DisableFirewall`), since the only listener reachable from the network is `sshd` |
+| **nForce NICs** | adapters on Windows' inbox nForce driver (`netnvm64`) get a random locally administered `NetworkAddress` and a restart, because without one the driver fails with Code 10 on some boards |
 | **Keyboard** | Hungarian by default; `-k` takes another layout ID as `wpeutil SetKeyboardLayout` does, e.g. `0409:00000409` for US |
 | **Status** | a console window shows the address, the state of `sshd` and of the VNC listener |
 | **Extras** | `-d` adds drivers loaded with `drvload`, `-x` any other files, under `Remote\` on the boot medium and copied to `X:\Remote\extra` |
