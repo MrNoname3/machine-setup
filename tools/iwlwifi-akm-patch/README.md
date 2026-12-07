@@ -35,6 +35,15 @@ host reads the suites from the raw element it is handed). Four bytes of the
 runtime code section change, one of them in value (`0f087301` → `31087301`).
 The pairwise guard is untouched, as is every other firmware image in the file.
 
+The firmware's matching of received beacons against cipher and AKM
+requirements (0x21934, through the suite check at 0x1aa20) is the one reader
+of the arrays the decompiled code shows. The handler stores the AKM count as
+the element advertises it, before the guard, and the check walks that many
+entries and stops at the first one that is not a standard suite. For an element
+with five or more suites the first four entries are those of an earlier element
+and the rest are the words that follow the array in the firmware's data RAM, so
+that match can come out wrong for such a network. It only reads.
+
 ## Keeping it
 
 `iwlwifi-akm-patch apply` reads the packaged firmware (`/usr/lib/firmware`),
@@ -50,7 +59,10 @@ The role runs it after every apt run (`DPkg::Post-Invoke`) and at boot, so a
 new `linux-firmware` package is patched without a playbook run. The driver
 loads the firmware when it starts, so a change takes effect after a reboot, or
 `sudo modprobe -r iwlwifi && sudo modprobe iwlwifi` (the module's remove hook
-takes `iwlmvm` and `mac80211` with it).
+takes `iwlmvm` and `mac80211` with it). The running `wpa_supplicant` keeps the
+driver capabilities it read when the interface appeared, and after a reload
+those are empty: it offers neither SAE nor FT until
+`sudo systemctl restart wpa_supplicant`.
 
 ## Patched or packaged
 
