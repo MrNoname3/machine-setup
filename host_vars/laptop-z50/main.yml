@@ -1,0 +1,183 @@
+---
+# Per-host settings for laptop-z50: a Lenovo Z50 laptop with a KingDian
+# S280 SSD, running Linux Mint with Cinnamon on LUKS and btrfs
+# (tools/mint-install). The desktop, games and remote maintenance, no
+# development tools.
+#
+# Machine-local values (ssh_port, wg_home_gateway_macs) live in local.yml next
+# to this file — untracked by git (see the pre_tasks in site.yml).
+
+# Roles to apply on this host (the "switch" for site.yml).
+roles_enabled:
+  - base
+  - ssh-access
+  - brave
+  - synology-drive
+  - steam
+  - heroic         # ProtonPlus's GE-Proton as Heroic's default Wine
+  - flatpaks       # Lutris and Heroic (flatpak_apps below)
+  - lutris         # the Flatpak Lutris's game icons
+  - luks-unlock
+  - firewall
+  - wireguard
+  - journal        # cap the systemd journal and core dumps
+  - zram           # swap compressed in memory, before the disk swap
+  - system-disk    # dm-crypt options of the system SSD
+  - disk-health    # SMART watch, self-tests, btrfs scrub, the KingDian's rewrite
+  - system-updates # automatic upgrades, Timeshift snapshot before each
+  - etckeeper
+
+# The base role's Mint desktop defaults (roles/base/tasks/mint.yml + cinnamon.yml).
+base_desktop: cinnamon
+
+# Dates and the calendar in Hungarian format, with weeks starting on Monday;
+# LC_TIME otherwise follows LANG, English (US).
+base_locale:
+  LC_TIME: hu_HU.UTF-8
+
+# Tray applets with nothing to do here: no Evolution or other calendar client;
+# Cinnamon shows the print notifications itself; Update Manager's own
+# automation installs the packages, and the system-updates role's timers the
+# Flatpaks and Cinnamon spices.
+base_autostart_hidden:
+  - org.gnome.Evolution-alarm-notify
+  - mintreport
+  - mintupdate
+  - print-applet
+  - cinnamon-settings-daemon-wacom   # no Wacom tablet
+  - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
+base_units_disabled:
+  - motd-news.timer             # news for the terminal's login message
+
+# No input method framework: the Hungarian layout needs none, and Cinnamon
+# starts ibus whenever it is installed.
+base_input_method: none
+
+# The panel's window list, left to right.
+base_panel_launchers:
+  - brave-browser.desktop
+  - nemo.desktop
+  - steam.desktop
+  - net.lutris.Lutris.desktop:flatpak
+
+# The panel clock: the time above the date. The applet aligns its lines right;
+# thin and hair spaces centre the shorter one.
+base_panel_clock_format: "%H:%M\u2009\u2009\u200a%n%Y. %m. %d."
+
+# Nemo's sidebar bookmarks.
+base_gtk_bookmarks:
+  - "file:///home/{{ primary_user }}/Documents Documents"
+  - "file:///home/{{ primary_user }}/Music Music"
+  - "file:///home/{{ primary_user }}/Pictures Pictures"
+  - "file:///home/{{ primary_user }}/Videos Videos"
+  - "file:///home/{{ primary_user }}/Downloads Downloads"
+  - "file:///home/{{ primary_user }}/SynologyDrive Drive"
+
+# Mint's umask is 002, so the apps write their config files as 0664.
+user_config_mode: "0664"
+
+# The key the ssh-access and luks-unlock roles authorize for primary_user.
+ssh_authorized_key_file: z50.pub
+
+# Packages the base role installs.
+packages_present:
+  - git
+  - python3-venv                 # repo-local toolchain (scripts/ensure-venv.sh)
+  - htop
+  - celluloid                    # video and music player (base role makes it the default)
+  - kate                         # the default text editor (base role)
+  - breeze                       # Breeze widget style for Kate (base role sets it)
+  - numlockx                     # turn NumLock on at the LightDM greeter / boot
+  - yaru-theme-icon              # Yaru cursor set (base role selects it via dconf)
+  - flatpak                      # the flatpaks role (Mint ships it; listed for clarity)
+
+# Packages to ensure are removed. Keep entries here permanently so fresh
+# installs stay clean. Never list a package in both lists.
+packages_absent:
+  # System-wide ansible — replaced by the repo-local .venv toolchain
+  # (scripts/ensure-venv.sh); the venv-run playbook can remove it safely.
+  - ansible
+  - ansible-core
+  # Browser / mail — using Brave + webmail
+  - firefox
+  - firefox-locale-en
+  - thunderbird
+  - thunderbird-locale-en
+  - thunderbird-locale-en-us
+  # Redundant / unused Mint default apps
+  - vlc                         # Celluloid plays video and music
+  - hypnotix                    # Mint IPTV/TV player
+  - rhythmbox                   # music player (Celluloid covers it)
+  - rhythmbox-data
+  - rhythmbox-plugins
+  - rhythmbox-plugin-tray-icon
+  - sticky                      # sticky notes
+  # Accessibility — not needed; brltty also hijacks USB-serial devices
+  - onboard
+  - onboard-common
+  - orca
+  - brltty
+  - xbrlapi
+  - mousetweaks
+  # Misc unused apps (the panel clock/calendar is a Cinnamon applet, not gnome-calendar)
+  - gnome-calendar
+  - neofetch                    # cosmetic system-info printer
+  - thingy                      # Mint document manager
+  - mintchat                    # Mint community chat integration
+  # Apple iOS device support (no Apple devices) + Mint welcome + char map
+  - ideviceinstaller
+  - ifuse
+  - mintwelcome
+  - gucharmap
+  # Legacy network clients
+  - telnet
+  - inetutils-telnet
+  - ftp
+  - tnftp
+  - rdate
+  # Mint default text editor — replaced by Kate as the default editor
+  - xed
+  - xed-dbg
+  # Fingerprint auth — no fingerprint reader on this laptop; not active in PAM
+  - fingwit
+  - libpam-fingwit
+  - fprintd
+  - libpam-fprintd
+  # Unused services and live-ISO leftovers
+  - casper                      # live-ISO boot only
+  - modemmanager                # no WWAN modem, and it grabs USB-serial ports
+  - touchegg                    # Cinnamon gestures are disabled and there is no touchegg config
+  - rsyslog                     # writes every journald message again to /var/log
+  - plocate                     # the daily locate index
+  - kerneloops                  # Ubuntu's kernel crash reporter
+  - network-manager-config-connectivity-ubuntu  # NM's 5-minute internet check; Brave finds a captive portal itself
+  - papirus-icon-theme         # unused icon theme (Mint-Y-Sand is the one set)
+  - ibus                        # Cinnamon starts it whenever it is installed (base_input_method: none)
+  # ecryptfs's PAM module, loaded at every login and unlock; no home here is
+  # ecryptfs-encrypted (the disk is LUKS). Removing it takes it out of PAM.
+  - ecryptfs-utils
+  - libecryptfs1
+
+# Flatpak application set (system scope, Flathub).
+flatpak_apps:
+  - net.lutris.Lutris            # Windows games outside Steam and Heroic
+  - com.heroicgameslauncher.hgl  # Epic and GOG games
+  - com.github.tchx84.Flatseal   # flatpak permissions
+
+# Steam lives in ~/.steam/debian-installation here, which Heroic's manifest
+# already grants, and that is the path its libraryfolders.vdf lists.
+heroic_steam_compat_dir: "/home/{{ primary_user }}/.steam/debian-installation/compatibilitytools.d"
+
+# Steam's LAN features, from the private ranges only. The other client's reply
+# to a discovery broadcast arrives on UDP 27036 and matches no outgoing flow.
+firewall_allowed_extra:
+  - { port: "27031:27036", proto: udp, comment: "Steam discovery + Remote Play" }
+  - { port: "27036:27037", proto: tcp, comment: "Steam Remote Play" }
+  - { port: "27040", proto: tcp, comment: "Steam local game transfers" }
+
+# Remote LUKS unlock (dropbear) uses ip=dhcp; the address is pinned by a DHCP
+# reservation on the router (external dependency, not captured in this repo).
+
+# --- Machine-local values (see local.yml) ---
+# ssh_port                      hardened SSH port
+# wg_home_gateway_macs          trusted home default-gateway MAC(s)
