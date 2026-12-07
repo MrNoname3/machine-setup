@@ -1,0 +1,6 @@
+---
+# Which Wi-Fi firmware the Intel 3160 loads: "patched" lists networks that
+# advertise five or more AKM suites (tools/iwlwifi-akm-patch), "original" keeps
+# the packaged firmware, for testing or comparing. Set per host. The driver
+# picks a change up when it next loads: after a reboot, or by reloading it.
+iwlwifi_akm_patch_state: patched

@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the patched Wi-Fi firmware in step with the packaged one
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iwlwifi-akm-patch apply --quiet
+
+[Install]
+WantedBy=multi-user.target

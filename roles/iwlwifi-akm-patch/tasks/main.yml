@@ -1,0 +1,97 @@
+---
+# iwlwifi-akm-patch role (Debian family): the Intel 3160's firmware drops the
+# beacon of a network with five or more AKM suites (WPA3 transition mode with
+# 802.11r), so the card never lists it. tools/iwlwifi-akm-patch derives a
+# patched copy from the packaged firmware into /lib/firmware/updates, which
+# the package never touches. It is rebuilt after every apt/dpkg run and at
+# boot, so a new linux-firmware package is patched at once; a firmware the
+# patch does not fit keeps the earlier patched file and raises an alert.
+# iwlwifi_akm_patch_state: original switches the patch off. It needs root, so
+# a run without it skips the role with a notice.
+
+- name: Check whether this run has root
+  ansible.builtin.command: id -u
+  register: iwlwifi_akm_patch_uid
+  changed_when: false
+  check_mode: false
+
+- name: Note that the Wi-Fi firmware patch was skipped (no root)
+  ansible.builtin.debug:
+    msg: >-
+      The iwlwifi-akm-patch role needs root, so it was skipped. Run it with:
+      ./scripts/apply.sh {{ inventory_hostname }} --tags iwlwifi-akm-patch -K
+  when: iwlwifi_akm_patch_uid.stdout != "0"
+
+- name: Set up the Wi-Fi firmware patch
+  when: iwlwifi_akm_patch_uid.stdout == "0"
+  block:
+    - name: Check the state asked for
+      ansible.builtin.assert:
+        that: iwlwifi_akm_patch_state in ['patched', 'original']
+        fail_msg: iwlwifi_akm_patch_state is "patched" or "original"
+
+    - name: Install zstd, which unpacks the packaged firmware
+      ansible.builtin.apt:
+        name: zstd
+        state: present
+        install_recommends: false
+
+    - name: Install the patch tool
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/tools/iwlwifi-akm-patch/iwlwifi-akm-patch"
+        dest: /usr/local/sbin/iwlwifi-akm-patch
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Patch after every apt run
+      ansible.builtin.copy:
+        src: 99iwlwifi-akm-patch
+        dest: /etc/apt/apt.conf.d/99iwlwifi-akm-patch
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the boot-time check
+      ansible.builtin.copy:
+        src: iwlwifi-akm-patch.service
+        dest: /etc/systemd/system/iwlwifi-akm-patch.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable the boot-time check
+      ansible.builtin.systemd_service:
+        name: iwlwifi-akm-patch.service
+        enabled: true
+        daemon_reload: true
+
+    - name: Switch the patch on or off
+      ansible.builtin.copy:
+        content: "The Wi-Fi firmware patch is off (iwlwifi_akm_patch_state: original).\n"
+        dest: /etc/iwlwifi-akm-patch.off
+        owner: root
+        group: root
+        mode: "0644"
+      when: iwlwifi_akm_patch_state == 'original'
+
+    - name: Switch the patch on
+      ansible.builtin.file:
+        path: /etc/iwlwifi-akm-patch.off
+        state: absent
+      when: iwlwifi_akm_patch_state == 'patched'
+
+    - name: Put the firmware in the state asked for
+      ansible.builtin.command: /usr/local/sbin/iwlwifi-akm-patch apply
+      register: iwlwifi_akm_patch_apply
+      changed_when: iwlwifi_akm_patch_apply.stdout.startswith('patched') or 'removed' in iwlwifi_akm_patch_apply.stdout
+      notify: Note that the driver has to load the firmware again
+      when: not ansible_check_mode
+
+    # The installed file is compared with the one the tool derives from the
+    # packaged firmware, so a patch that does not fit fails the run.
+    - name: Check the firmware is in the state asked for
+      ansible.builtin.command: /usr/local/sbin/iwlwifi-akm-patch status
+      register: iwlwifi_akm_patch_status
+      changed_when: false
+      when: not ansible_check_mode

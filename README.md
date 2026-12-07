@@ -99,6 +99,7 @@ machine-setup/
     ├── containers/      # rootless Podman
     ├── journal/         # systemd journal size cap
     ├── system-disk/     # encrypted system SSD: TRIM and dm-crypt workqueues
+    ├── iwlwifi-akm-patch/ # Intel 3160 Wi-Fi firmware that lists networks with five or more AKM suites (tools/iwlwifi-akm-patch)
     ├── connectivity-check/ # NetworkManager's connectivity check off (Bazzite)
     ├── hostname/        # static hostname (Bazzite ships none)
     ├── system-services/ # unused system services the image enables, off

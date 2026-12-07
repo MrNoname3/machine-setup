@@ -299,6 +299,9 @@
     - role: system-disk
       when: "'system-disk' in (roles_enabled | default([]))"
       tags: system-disk
+    - role: iwlwifi-akm-patch
+      when: "'iwlwifi-akm-patch' in (roles_enabled | default([]))"
+      tags: iwlwifi-akm-patch
     - role: connectivity-check
       when: "'connectivity-check' in (roles_enabled | default([]))"
       tags: connectivity-check

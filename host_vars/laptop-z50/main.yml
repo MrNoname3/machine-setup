@@ -23,6 +23,7 @@ roles_enabled:
   - journal        # cap the systemd journal and core dumps
   - zram           # swap compressed in memory, before the disk swap
   - system-disk    # dm-crypt options of the system SSD
+  - iwlwifi-akm-patch # the Wi-Fi card lists networks with five or more AKM suites
   - disk-health    # SMART watch, self-tests, btrfs scrub, the KingDian's rewrite
   - system-updates # automatic upgrades, Timeshift snapshot before each
   - etckeeper
@@ -75,6 +76,10 @@ base_gtk_bookmarks:
 
 # Mint's umask is 002, so the apps write their config files as 0664.
 user_config_mode: "0664"
+
+# The 3160's firmware, patched (default) or the packaged one: "original" for
+# a test or a comparison; the driver picks the change up when it next loads.
+iwlwifi_akm_patch_state: patched
 
 # The key the ssh-access and luks-unlock roles authorize for primary_user.
 ssh_authorized_key_file: z50.pub

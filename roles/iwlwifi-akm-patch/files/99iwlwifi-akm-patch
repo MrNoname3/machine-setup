@@ -1,0 +1,2 @@
+// Patch the new linux-firmware at once; the patch never fails an upgrade.
+DPkg::Post-Invoke { "/usr/local/sbin/iwlwifi-akm-patch apply --quiet || true"; };

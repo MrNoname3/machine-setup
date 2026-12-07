@@ -20,4 +20,9 @@ gate_toolchain
 gate_ansible
 gate_shellcheck
 gate_secret_scan
+
+step "iwlwifi-akm-patch tests"
+python3 -I -m unittest discover -s tools/iwlwifi-akm-patch -p 'test_*.py'
+echo "OK"
+
 gate_done
