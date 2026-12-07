@@ -52,6 +52,7 @@ machine-setup/
 │   ├── gtasa-intro/             # GTA San Andreas's intro videos under Proton
 │   ├── io-latency/              # measure how a burst of writes stalls the desktop
 │   ├── mem-tune/                # measure memory latency, bandwidth, capacity
+│   ├── mint-install/            # Linux Mint on LUKS + btrfs, installed from the rescue stick
 │   ├── mmiotrace-live/          # Mint live ISO for tracing the NVIDIA 390 driver over SSH
 │   ├── patched-deb/             # Debian/Ubuntu packages rebuilt with our patches (iwd, i965)
 │   ├── rescue-usb/              # SystemRescue stick that is driven over SSH
