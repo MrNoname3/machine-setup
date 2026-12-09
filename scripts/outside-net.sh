@@ -108,7 +108,6 @@ up_wifi() {
 
 up_eth() {
   local mac
-  [ -s "$cfg/eth-mac" ] || die "eth: put the adapter's MAC address into $cfg/eth-mac"
   mac=$(cat "$cfg/eth-mac")
   # Autoconnect, so plugging a cable in later brings it up too.
   nmcli connection add save no type ethernet con-name outside-eth ethernet.mac-address "$mac" \
@@ -160,6 +159,7 @@ case $cmd in
     [ -r "$conf" ] || die "no Proton VPN config at $conf"
     [ $# -gt 0 ] || set -- wifi eth
     for what; do case $what in wifi | eth) ;; *) usage ;; esac; done
+    case " $* " in *" eth "*) [ -s "$cfg/eth-mac" ] || die "eth: put the adapter's MAC address into $cfg/eth-mac" ;; esac
     delete_profiles
     pkexec "$self" _root-up "$conf"
     for what; do "up_$what"; done
