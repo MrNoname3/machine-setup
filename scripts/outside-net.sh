@@ -15,9 +15,13 @@
 # unsaved, so down or a reboot leaves no trace.
 #
 # Files in ~/.config/outside-hotspot (mode 600):
-#   proton.conf  a Proton VPN WireGuard config (GNU/Linux)
+#   proton.conf  a Proton VPN WireGuard config: account.protonvpn.com >
+#                Downloads > WireGuard configuration, GNU/Linux, a free server
 #   eth-mac      MAC address of the USB Ethernet adapter, for "eth"
 #   wifi-psk     the hotspot password, generated on first use
+#
+# Needs wireguard-tools, passt (pasta), nftables and polkit. A WireGuard client
+# tested through it needs an MTU of 1340 or less: it rides inside the tunnel.
 set -euo pipefail
 
 if [ -e /.flatpak-info ]; then
