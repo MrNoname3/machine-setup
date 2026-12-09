@@ -25,7 +25,8 @@
 set -euo pipefail
 
 if [ -e /.flatpak-info ]; then
-  exec flatpak-spawn --host "$(realpath "$0")" "$@"
+  exec flatpak-spawn --host ${OUTSIDE_NET_CONFIG:+"--env=OUTSIDE_NET_CONFIG=$OUTSIDE_NET_CONFIG"} \
+    "$(realpath "$0")" "$@"
 fi
 
 self=$(realpath "$0")
