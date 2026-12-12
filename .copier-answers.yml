@@ -9,7 +9,7 @@ description: 'Reproducible, version-controlled setup for my Linux machines, driv
     KeePassXC as SSH agent, WireGuard and more. Machine identifiers stay out of git.'
 galaxy: true
 python_pin: true
-python_project: false
+python_project: true
 python_version: '3.14'
 repo_name: machine-setup
 scan_identifiers: true

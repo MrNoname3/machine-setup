@@ -19,6 +19,8 @@ print("Python", sys.version.split()[0], "from",
       os.path.relpath(base) if base.startswith(os.getcwd() + os.sep) else base)'
   "$VENV/bin/ansible-lint" --version
   "$VENV/bin/shellcheck" --version | sed -n 2p
+  if [ -x "$VENV/bin/ruff" ]; then "$VENV/bin/ruff" --version; fi
+  if [ -x "$VENV/bin/pyright" ]; then "$VENV/bin/pyright" --version; fi
 }
 
 # The playbook's syntax, then ansible-lint (see .ansible-lint).
@@ -29,8 +31,22 @@ gate_ansible() {
   "$VENV/bin/ansible-lint"
 }
 
+# The Python tools the toolchain has (see pyproject.toml for their settings):
+# ruff's lint where ruff is pinned, pyright's type check where pyright is.
+gate_python() {
+  if [ -x "$VENV/bin/ruff" ]; then
+    step "ruff"
+    "$VENV/bin/ruff" check .
+  fi
+  if [ -x "$VENV/bin/pyright" ]; then
+    step "pyright"
+    "$VENV/bin/pyright"
+  fi
+}
+
 # Every tracked shell script: *.sh files and files with a shell shebang. Jinja
-# templates are not shell until they are rendered.
+# templates are not shell until they are rendered: the *.sh.j2 ones are
+# checked as Ansible renders them.
 gate_shellcheck() {
   step "shellcheck"
   local shell_scripts
@@ -42,6 +58,14 @@ gate_shellcheck() {
   done)
   "$VENV/bin/shellcheck" "${shell_scripts[@]}"
   echo "OK (${#shell_scripts[@]} scripts)"
+  step "shellcheck (rendered templates)"
+  local sh_templates
+  mapfile -t sh_templates < <(git ls-files '*.sh.j2')
+  if [ "${#sh_templates[@]}" -gt 0 ]; then
+    "$VENV/bin/python" scripts/lib/shellcheck-templates.py "$VENV/bin/shellcheck" "${sh_templates[@]}"
+  else
+    echo "OK (0 templates)"
+  fi
 }
 
 # The secret scan over tracked files. gate_secret_scan runs all of it; a
@@ -118,9 +142,28 @@ gate_secret_scan() {
   secret_scan_end
 }
 
+# AGENTS.md opens with the template's shared rules, word for word, up to the
+# line that closes them; the repository's own rules follow it.
+gate_agents() {
+  step "AGENTS.md shared rules"
+  "$VENV/bin/python" - <<'PY'
+import hashlib
+import sys
+
+text = open("AGENTS.md", encoding="utf-8").read()
+head, sep, _ = text.partition("\n<!-- Managed by repo-template above this line;")
+if not sep:
+    sys.exit("FAIL: AGENTS.md has no line closing the template's shared rules")
+if hashlib.sha256(head.strip().encode()).hexdigest() != "351eed3f1cba18e052f19489f1535ab4981540658a5af43df1d5dcecb49f3ce7":
+    sys.exit("FAIL: AGENTS.md's shared rules differ from repo-template's: change them there")
+print("OK")
+PY
+}
+
 # The last step of every gate: no tracked file may still hold the conflict
 # markers a merge or a template update left in it.
 gate_done() {
+  gate_agents
   step "merge conflict markers"
   local markers
   markers="$(git grep -nE -e '^(<<<<<<<|>>>>>>>) ' -- ':(exclude)scripts/lib/gate.sh' || true)"
