@@ -57,8 +57,10 @@ only what needs a secret typed or a person at the machine.
 ## Long runs stay visible
 
 Run what takes more than a minute or two (an apply, a build, a wait for a
-machine) in the background, check that it really started, and keep answering
-the user meanwhile. A watcher reports silence and stalls as well as the end.
+machine) as a background task, its output neither redirected nor filtered, so
+the user can follow it live and the session can still answer; read the output
+when it ends. Run output is not saved to files. Check that the task really
+started; a watcher reports silence and stalls as well as the end.
 
 ## A check shows the result, not that something ran
 
@@ -72,7 +74,7 @@ outcome.
 
 ## Working files go in work/
 
-Downloads, disk images, test harnesses and captured logs go in `work/`: the
+Downloads, disk images and test harnesses go in `work/`: the
 directory is committed, its contents are gitignored. Nothing that must last
 (a key, state) goes in `/tmp` or an agent's own temp directory; say where
 such a file is. Open items, plans and dated checks go in `work/later.md`, in
@@ -82,8 +84,9 @@ are secrets or may not be redistributed (vendor firmware).
 
 ## Commits
 
-Subject `<area>: <summary>` in lower case, body saying why. A single commit
-goes straight to main; a branch only for several that belong together. Add
+Subject `<area>: <summary>` in lower case, body saying why. Commit as the work
+goes, straight to main unless several commits belong together; push only after
+the user has looked at it, unless they say otherwise. Add
 files by name and read `git diff --cached --stat` before committing, so no
 generated file (`.pyc`) goes in. No upstream issue or PR reference in a
 commit: the public mirror would leave a trace in that project. Run the full
@@ -102,6 +105,14 @@ A comment says what the code does and why the tricky part is so, in a line or
 two. A fact has one home and the others link to it: a script's header
 describes the script, a role's README or `defaults/main.yml` the role, a
 host's `main.yml` header its hardware; [README.md](README.md) stays a map.
+
+## Scripts carry their extension
+
+A script is `NAME.sh` or `NAME.py`, a template of one `NAME.sh.j2`, so that
+the checks find it by its name; the command it is installed as may drop the
+extension through `dest:`. A file goes without one only where something
+requires the bare name: an initramfs hook, a `run-parts` directory, a file in
+an image's overlay tree.
 
 ## Files the template manages
 
