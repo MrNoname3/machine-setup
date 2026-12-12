@@ -36,9 +36,9 @@ roles_enabled:
 # The base role's Mint desktop defaults (roles/base/tasks/mint.yml + cinnamon.yml).
 base_desktop: cinnamon
 
-# Cinnamon on Wayland: there Brave decodes video on the GT 1030. On X11 the
-# decoded frames reach the page only through EGL, where the NVIDIA 580 driver
-# stops a window from updating once a popup such as Brave's main menu closes.
+# Cinnamon on Wayland: on the NVIDIA 580 driver Brave decodes video only there,
+# as on X11 the decoded frames reach the page only through EGL, where that
+# driver stops a window from updating once a popup such as Brave's menu closes.
 base_session: cinnamon-wayland
 
 # The panel's window list, left to right.
