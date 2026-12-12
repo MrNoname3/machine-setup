@@ -3,7 +3,8 @@
 0x530 bytes) the CPU wrote into buffer BUF of a demmt text dump, one per
 picture, split where offset 0 is written again; prints the fields nouveau
 knows by name, plus every other nonzero dword, for each picture."""
-import re, sys
+import re
+import sys
 
 NAMES = {0x000: "chroma_format_idc", 0x128: "log2_max_frame_num_minus4", 0x12c: "poc_type",
          0x130: "log2_max_poc_lsb_minus4", 0x134: "delta_poc_always_zero", 0x138: "num_ref_frames",
@@ -25,18 +26,20 @@ for i in range(16):
 
 buf = sys.argv[2]
 pat = re.compile(rf"^w {buf}:0x([0-9a-f]+), 0x([0-9a-f]+)")
-pics, cur = [], {}
-for line in open(sys.argv[1]):
-    m = pat.match(line)
-    if not m:
-        continue
-    off, val = int(m.group(1), 16), int(m.group(2), 16)
-    if off >= 0x530:
-        continue
-    if off == 0 and cur:
-        pics.append(cur)
-        cur = {}
-    cur[off] = val
+pics: list[dict[int, int]] = []
+cur: dict[int, int] = {}
+with open(sys.argv[1]) as f:
+    for line in f:
+        m = pat.match(line)
+        if not m:
+            continue
+        off, val = int(m.group(1), 16), int(m.group(2), 16)
+        if off >= 0x530:
+            continue
+        if off == 0 and cur:
+            pics.append(cur)
+            cur = {}
+        cur[off] = val
 if cur:
     pics.append(cur)
 for n, p in enumerate(pics):

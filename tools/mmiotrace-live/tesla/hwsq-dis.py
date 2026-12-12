@@ -18,8 +18,9 @@ BAR0 is the trace's MAP of length 0x1000000, as in ../README.md."""
 import sys
 
 
-def dis(code):
-    out, i, addr, data = [], 0, 0, 0
+def dis(code: bytes) -> list[str]:
+    out: list[str] = []
+    i, addr, data = 0, 0, 0
     while i < len(code):
         op = code[i]
         if op == 0x7f:
@@ -54,8 +55,9 @@ def dis(code):
     return out
 
 
-def main():
-    base, words = None, {}
+def main() -> None:
+    base: int | None = None
+    words: dict[int, int] = {}
     with open(sys.argv[1], errors="replace") as f:
         for line in f:
             fld = line.split()

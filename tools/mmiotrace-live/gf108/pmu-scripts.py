@@ -18,15 +18,19 @@ PREFIX_<from>_<to>, one per distinct change: <to> is the memory clock the next
 """
 import re
 import sys
+from collections.abc import Iterable, Iterator
+
+# A trace event: ("mark", its text) or ("script", its words).
+Event = tuple[str, str | list[int]]
 
 BAR0 = 0xd0000000
 SCRIPT = 0x5800
 LEVEL = re.compile(r"level \d+ clocks \d+,(\d+)")
 
 
-def decode(words):
+def decode(words: list[int]) -> list[str]:
     i = 0
-    out = []
+    out: list[str] = []
     while i < len(words):
         hdr = words[i]
         n, op = hdr >> 16, hdr & 0xffff
@@ -43,7 +47,7 @@ def decode(words):
     return out
 
 
-def c_array(name, words):
+def c_array(name: str, words: list[int]) -> str:
     lines = [f"static const u32 {name}[] = {{"]
     for i in range(0, len(words), 6):
         lines.append("\t" + " ".join(f"0x{w:08x}," for w in words[i:i + 6]))
@@ -51,7 +55,7 @@ def c_array(name, words):
     return "\n".join(lines)
 
 
-def commands(words):
+def commands(words: list[int]) -> Iterator[tuple[int, list[int]]]:
     i = 0
     while i < len(words):
         n = words[i] >> 16
@@ -61,19 +65,20 @@ def commands(words):
         i += n
 
 
-def ends_script(words):
+def ends_script(words: list[int]) -> bool:
     return any(op == 0x16 for op, _ in commands(words))
 
 
-def sets_memory_pll(words):
+def sets_memory_pll(words: list[int]) -> bool:
     return any(op == 0x21 and 0x132004 in args[0::2] for op, args in commands(words))
 
 
-def events(path, bar0):
+def events(path: str, bar0: str) -> Iterator[Event]:
     """The trace's MARKs, as ("mark", text), and scripts, as ("script", words)."""
-    block_start, block = None, []
+    block_start: int | None = None
+    block: list[int] = []
 
-    def flush():
+    def flush() -> Iterator[Event]:
         nonlocal block_start, block
         if block_start == SCRIPT and ends_script(block):
             yield "script", block
@@ -99,14 +104,15 @@ def events(path, bar0):
     yield from flush()
 
 
-def header(evs, prefix, mhz):
-    changes = {}
-    pending = []
+def header(evs: Iterable[Event], prefix: str, mhz: dict[str, str]) -> None:
+    changes: dict[tuple[str, str], list[int]] = {}
+    pending: list[list[int]] = []
     current = "boot"
-    for kind, data in evs:
-        if kind == "script" and sets_memory_pll(data):
-            pending.append(data)
-        elif kind == "mark" and pending and (m := LEVEL.search(data)):
+    for _, data in evs:
+        if isinstance(data, list):
+            if sets_memory_pll(data):
+                pending.append(data)
+        elif pending and (m := LEVEL.search(data)):
             target = mhz.get(m.group(1), m.group(1))
             for words in pending:
                 key = (current, target)
@@ -126,9 +132,12 @@ def header(evs, prefix, mhz):
     print("\n".join(out))
 
 
-def main():
+def main() -> None:
     args = sys.argv[1:]
-    mode, prefix, mhz, rest = "text", None, {}, []
+    mode = "text"
+    prefix = ""
+    mhz: dict[str, str] = {}
+    rest: list[str] = []
     i = 0
     while i < len(args):
         if args[i] == "--c":
@@ -151,8 +160,8 @@ def main():
         header(evs, prefix, mhz)
         return
     mark, count = "start", 0
-    for kind, data in evs:
-        if kind == "mark":
+    for _, data in evs:
+        if isinstance(data, str):
             mark, count = data, 0
             if mode == "text":
                 print(f"== {mark}")

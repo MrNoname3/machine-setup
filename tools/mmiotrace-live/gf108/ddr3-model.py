@@ -10,7 +10,17 @@ between. The second checks nouveau's memx output (debug=pmu=debug,
 config=NvMemExec=0) against the sequence computed from the registers read
 before the change (nvreg lines: "<address> <value>").
 """
+import contextlib
+import difflib
+import re
 import sys
+from collections.abc import Iterable
+from typing import Any
+
+# A memx operation: ("wr", address, value), ("wait", address, mask, data, ns),
+# ("nsec", ns), ("sync", writes), ("vblank",), ("block",), ("unblock",); in a
+# parsed blob script also (opcode, [arguments]).
+Op = tuple[Any, ...]
 
 # ---- VBIOS data of the Aspire 5750G (strap 6) -----------------------------
 TIMING = {
@@ -32,12 +42,12 @@ PLL = dict(ref=405000, vmin=1250000, vmax=2500000, imin=50000, imax=100000,
            mmin=6, mmax=11, nmin=13, nmax=48, pmin=1, pmax=63)
 
 
-def b(s):
+def b(s: str) -> bytes:
     return bytes.fromhex(s.replace(" ", ""))
 
 
 class Cfg:
-    def __init__(self, mhz):
+    def __init__(self, mhz: int) -> None:
         t, rm, rc = b(TIMING[mhz]), b(RAMMAP[mhz]), b(RAMCFG[mhz])
         self.khz = mhz * 1000
         (self.WR, self.WTR, self.CL, self.RC, self.RFC, self.RAS, self.RP,
@@ -55,26 +65,27 @@ class Cfg:
         self.hs = not self.c02[0x04]
 
 
-def pll_calc(khz, p=PLL):
+def pll_calc(khz: int, p: dict[str, int] = PLL) -> int:
     """Smallest error; on a tie the highest P (VCO), then the smallest M."""
-    best = None
-    for P in range(min(p['vmax'] // khz, p['pmax']), p['pmin'] - 1, -1):
-        for M in range(p['mmin'], p['mmax'] + 1):
-            if not p['imin'] <= p['ref'] // M <= p['imax']:
+    best: tuple[int, int, int, int] | None = None
+    for pdiv in range(min(p['vmax'] // khz, p['pmax']), p['pmin'] - 1, -1):
+        for mdiv in range(p['mmin'], p['mmax'] + 1):
+            if not p['imin'] <= p['ref'] // mdiv <= p['imax']:
                 continue
-            N, rem = divmod(khz * P * M, p['ref'])
+            ndiv, rem = divmod(khz * pdiv * mdiv, p['ref'])
             if rem >= p['ref'] // 2:
-                N += 1
-            if not p['nmin'] <= N <= p['nmax']:
+                ndiv += 1
+            if not p['nmin'] <= ndiv <= p['nmax']:
                 continue
-            vco = p['ref'] * N // M
+            vco = p['ref'] * ndiv // mdiv
             if not p['vmin'] <= vco <= p['vmax']:
                 continue
-            err = abs(khz - vco // P)
+            err = abs(khz - vco // pdiv)
             if best is None or err < best[0]:
-                best = (err, P, N, M)
-    _, P, N, M = best
-    return P << 16 | N << 8 | M
+                best = (err, pdiv, ndiv, mdiv)
+    assert best is not None, f"no PLL coefficients for {khz} kHz"
+    _, pdiv, ndiv, mdiv = best
+    return pdiv << 16 | ndiv << 8 | mdiv
 
 
 # DDR3 mode register encodings (nvkm sddr3.c)
@@ -83,7 +94,7 @@ XL_WR = {5: 1, 6: 2, 7: 3, 8: 4, 10: 5, 12: 6, 14: 7, 15: 7, 16: 0}
 XL_CWL = {5: 0, 6: 1, 7: 2, 8: 3, 9: 4, 10: 5}
 
 
-def sddr3(cfg, mr0, mr1, mr2):
+def sddr3(cfg: Cfg, mr0: int, mr1: int, mr2: int) -> tuple[int, int, int]:
     CL, WR, CWL = XL_CL[cfg.CL], XL_WR[cfg.WR], XL_CWL[cfg.CWL]
     mr0 = (mr0 & ~0xf74) | (WR & 7) << 9 | (CL & 0x0e) << 3 | (CL & 1) << 2
     mr1 = (mr1 & ~0x245) | (cfg.ODT & 1) << 2 | (cfg.ODT & 2) << 5 | (cfg.ODT & 4) << 7 | cfg.DLLoff
@@ -93,23 +104,25 @@ def sddr3(cfg, mr0, mr1, mr2):
 
 class Fuc:
     """ramfuc: a cached register file and the memx command list."""
-    def __init__(self, regs):
-        self.regs, self.ops, self.force = regs, [], set()
+    def __init__(self, regs: dict[int, int]) -> None:
+        self.regs = regs
+        self.ops: list[Op] = []
+        self.force: set[int] = set()
         self.pending = 0
 
-    def rd(self, a):
+    def rd(self, a: int) -> int:
         return self.regs[a]
 
-    def wr(self, a, v):
+    def wr(self, a: int, v: int) -> None:
         self.regs[a] = v
         self.ops.append(('wr', a, v))
         if 0x10f600 <= a < 0x10f900:
             self.pending += 1
 
-    def nuke(self, a):
+    def nuke(self, a: int) -> None:
         self.force.add(a)
 
-    def mask(self, a, m, d):
+    def mask(self, a: int, m: int, d: int) -> bool:
         t = self.regs[a]
         n = (t & ~m) | d
         if n != t or a in self.force:
@@ -118,25 +131,25 @@ class Fuc:
             return True
         return False
 
-    def nsec(self, n):
+    def nsec(self, n: int) -> None:
         self.ops.append(('nsec', n))
 
-    def wait(self, a, m, d, n):
+    def wait(self, a: int, m: int, d: int, n: int) -> None:
         self.ops.append(('wait', a, m, d, n))
 
-    def sync(self, n=None):
+    def sync(self, n: int | None = None) -> None:
         self.wr(0x13d834, 0)
         self.ops.append(('sync', self.pending))
         self.pending = 0
 
 
-def tdllk(khz):
+def tdllk(khz: int) -> int:
     """512 clocks of DLL lock time, in whole microseconds."""
     ns = (512 * 1000000 + khz - 1) // khz
     return (ns + 999) // 1000 * 1000
 
 
-def calc(fuc, next):
+def calc(fuc: Fuc, next: Cfg) -> None:
     f = fuc
     from_pll = f.rd(0x132000) & 1
     hs_from = bool(f.rd(0x1373ec) & 0x00020000)
@@ -147,7 +160,7 @@ def calc(fuc, next):
     dll_was_off = mr[1] & 1
     mr0, mr1, mr2 = sddr3(next, *mr)
 
-    def lock_pll():
+    def lock_pll() -> None:
         f.wr(0x137320, f.rd(0x137320))
         f.wr(0x137330, f.rd(0x137330))
         f.wr(0x132004, coef)
@@ -243,7 +256,7 @@ def calc(fuc, next):
     f.wr(0x10f210, 0x80000000)
     f.nsec(tdllk(next.khz))
 
-    def dll_reset():
+    def dll_reset() -> None:
         f.nuke(0x10f300)
         f.mask(0x10f300, 0x00000100, 0x00000100)
         f.nsec(1000)
@@ -274,10 +287,8 @@ def calc(fuc, next):
     t24 = next.T24 << 28
     sync |= f.mask(0x10f614, 0xf0000100, t24 | next.c02[0x01] << 8)
     sync |= f.mask(0x10f610, 0xf0000100, t24 | next.c02[0x02] << 8)
-    if next.c02[0x04]:
-        r808 = 0x08000004 if next.c02[0x10] else 0x00000024
-    else:
-        r808 = 0x16900000 | (0x08000000 if next.c02[0x10] else 0)
+    r808 = ((0x08000004 if next.c02[0x10] else 0x00000024) if next.c02[0x04]
+            else 0x16900000 | (0x08000000 if next.c02[0x10] else 0))
     sync |= f.mask(0x10f808, 0x1e900024, r808)
     if sync:
         f.sync(4)
@@ -312,31 +323,34 @@ def calc(fuc, next):
 
 
 # ---- the blob scripts -------------------------------------------------------
-def parse(path):
-    scripts, cur = [], None
-    for line in open(path):
-        p = line.split()
-        if not p:
-            continue
-        if p[0] == 'script':
-            cur = []
-            scripts.append(cur)
-            continue
-        if not p[0].startswith('op') or cur is None:
-            continue
-        op = int(p[0][2:], 16)
-        if op == 0x21:
-            for pair in p[2:]:
-                a, v = pair.split('=')
-                cur.append(('wr', int(a, 16), int(v, 16)))
-        else:
-            cur.append((op, [int(x, 16) for x in p[1:]]))
+def parse(path: str) -> list[list[Op]]:
+    scripts: list[list[Op]] = []
+    cur: list[Op] | None = None
+    with open(path) as f:
+        for line in f:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == 'script':
+                cur = []
+                scripts.append(cur)
+                continue
+            if not p[0].startswith('op') or cur is None:
+                continue
+            op = int(p[0][2:], 16)
+            if op == 0x21:
+                for pair in p[2:]:
+                    a, v = pair.split('=')
+                    cur.append(('wr', int(a, 16), int(v, 16)))
+            else:
+                cur.append((op, [int(x, 16) for x in p[1:]]))
     return scripts
 
 
-def blob_ops(raw):
+def blob_ops(raw: list[Op]) -> list[Op]:
     """The blob script in the model's terms (what the board patch emits)."""
-    out, wd, wa = [], 0, 0
+    out: list[Op] = []
+    wd, wa = 0, 0
     for op in raw:
         if op[0] == 'wr':
             out.append(op)
@@ -360,7 +374,7 @@ def blob_ops(raw):
     return out
 
 
-def fmt(op):
+def fmt(op: Op) -> str:
     if op[0] == 'wr':
         return f"{op[1]:06x}={op[2]:08x}"
     if op[0] == 'wait':
@@ -368,8 +382,7 @@ def fmt(op):
     return ' '.join(str(x) for x in op)
 
 
-def compare(name, mine, blob):
-    import difflib
+def compare(name: str, mine: list[Op], blob: list[Op]) -> None:
     a = [fmt(o) for o in blob]
     m = [fmt(o) for o in mine]
     # sync arguments are compared apart from the rest, and listed when they differ
@@ -377,7 +390,7 @@ def compare(name, mine, blob):
     nm = [x if not x.startswith('sync') else 'sync' for x in m]
     diff = list(difflib.unified_diff(na, nm, 'blob', 'model', lineterm='', n=2))
     syncs = [(x, y) for x, y in zip([x for x in a if x.startswith('sync')],
-                                    [y for y in m if y.startswith('sync')]) if x != y]
+                                    [y for y in m if y.startswith('sync')], strict=False) if x != y]
     print(f"== {name}: {len(blob)} blob ops, {len(mine)} model ops, "
           f"{'IDENTICAL' if not diff else 'DIFFERENT'}"
           f"{'' if not syncs else ', sync args ' + str(syncs)}")
@@ -385,12 +398,12 @@ def compare(name, mine, blob):
         print('   ', d)
 
 
-def main():
+def main() -> None:
     raw = parse(sys.argv[1])
     # the four clock changes, without the two 7-word display scripts
     big = [s for s in raw if len(s) > 10][:4]
 
-    regs = {
+    regs: dict[int, int] = {
         0x100b0c: 0x00080028, 0x100c00: 0x0c090124, 0x10f200: 0x00028800,
         0x10f224: 0x0c050a07, 0x10f290: 0x061a922e, 0x10f294: 0x4c618286,
         0x10f298: 0x440e0411, 0x10f29c: 0x00001e6a, 0x10f2a0: 0x42e28069,
@@ -428,10 +441,9 @@ def main():
 
 
 # ---- checking nouveau's memx output (debug=pmu=debug, NvMemExec=0) ---------
-def memx_ops(lines):
+def memx_ops(lines: Iterable[str]) -> list[Op]:
     """Turns memx debug lines into the model's op list."""
-    import re
-    out = []
+    out: list[Op] = []
     for line in lines:
         if m := re.search(r'R\[([0-9a-f]{6})\] = ([0-9a-f]{8})', line):
             out.append(('wr', int(m[1], 16), int(m[2], 16)))
@@ -448,9 +460,9 @@ def memx_ops(lines):
     return out
 
 
-def as_memx(ops):
+def as_memx(ops: list[Op]) -> list[Op]:
     """The model's ops as memx sees them: a sync is a delay of 250ns per write."""
-    out = []
+    out: list[Op] = []
     for op in ops:
         if op[0] == 'sync':
             if op[1]:
@@ -460,18 +472,18 @@ def as_memx(ops):
     return out
 
 
-def check_live(regs_path, mhz, dmesg_path):
-    regs = {}
-    for line in open(regs_path):
-        p = line.split()
-        if len(p) == 2 and len(p[0]) == 6:
-            try:
-                regs[int(p[0], 16)] = int(p[1], 16)
-            except ValueError:
-                pass
+def check_live(regs_path: str, mhz: int, dmesg_path: str) -> None:
+    regs: dict[int, int] = {}
+    with open(regs_path) as f:
+        for line in f:
+            p = line.split()
+            if len(p) == 2 and len(p[0]) == 6:
+                with contextlib.suppress(ValueError):
+                    regs[int(p[0], 16)] = int(p[1], 16)
     fuc = Fuc(dict(regs))
     calc(fuc, Cfg(mhz))
-    compare(f"live -> {mhz}", as_memx(fuc.ops), memx_ops(open(dmesg_path)))
+    with open(dmesg_path) as f:
+        compare(f"live -> {mhz}", as_memx(fuc.ops), memx_ops(f))
 
 
 if __name__ == '__main__' and len(sys.argv) == 5 and sys.argv[1] == '--live':

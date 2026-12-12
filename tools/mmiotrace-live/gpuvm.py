@@ -20,26 +20,27 @@ import os
 import struct
 import subprocess
 import sys
+from typing import BinaryIO
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kcore  # noqa: E402
 
 
-def vram(addr, length):
+def vram(addr: int, length: int) -> bytes:
     return subprocess.run([os.path.join(HERE, 'pramin'), 'dump', hex(addr), hex(length)],
                           check=True, capture_output=True).stdout
 
 
-def mem(target, addr, length, kf):
+def mem(target: int, addr: int, length: int, kf: BinaryIO) -> bytes:
     return vram(addr, length) if target in (0, 1) else kcore.read(kf, addr, length)
 
 
-def u64(target, addr, kf):
+def u64(target: int, addr: int, kf: BinaryIO) -> int:
     return struct.unpack('<Q', mem(target, addr, 8, kf))[0]
 
 
-def main():
+def main() -> None:
     a = sys.argv[1:]
     big = 17
     if a[:1] == ['--big']:
@@ -53,7 +54,8 @@ def main():
         inst_t, inst = chan >> 28 & 3, (chan & 0x0fffffff) << 12
         pd = u64(inst_t, inst + 0x200, kf)
         pd_t, pd_a = pd & 3, pd & ~0xfff
-        data, missing = bytearray(), []
+        data = bytearray()
+        missing: list[int] = []
         page = va & ~0xfff
         while page < va + length:
             pde = u64(pd_t, pd_a + (page >> (big + 10)) * 8, kf)
@@ -78,7 +80,8 @@ def main():
             page += 0x1000
     if out:
         start = va & 0xfff
-        open(out, 'wb').write(data[start:start + length])
+        with open(out, 'wb') as f:
+            f.write(data[start:start + length])
     if missing:
         print('unmapped:', ' '.join(f'0x{p:x}' for p in missing), file=sys.stderr)
 

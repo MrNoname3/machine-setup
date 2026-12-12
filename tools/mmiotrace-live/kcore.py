@@ -10,12 +10,14 @@ a physical address to a file, or as hex to stdout.
 """
 import struct
 import sys
+from collections.abc import Iterator
+from typing import BinaryIO
 
 DIRECT_MAP = (0xffff888000000000, 0xffffc88000000000)
 CHUNK = 64 << 20
 
 
-def segments(f):
+def segments(f: BinaryIO) -> Iterator[tuple[int, int, int]]:
     f.seek(0)
     eh = f.read(64)
     phoff = struct.unpack_from('<Q', eh, 0x20)[0]
@@ -27,7 +29,7 @@ def segments(f):
             yield off, paddr, filesz
 
 
-def find(f, pat):
+def find(f: BinaryIO, pat: bytes) -> None:
     for off, paddr, size in list(segments(f)):
         pos = 0
         while pos < size:
@@ -44,7 +46,7 @@ def find(f, pat):
             pos += CHUNK
 
 
-def read(f, phys, length):
+def read(f: BinaryIO, phys: int, length: int) -> bytes:
     for off, paddr, size in list(segments(f)):
         if paddr <= phys and phys + length <= paddr + size:
             f.seek(off + phys - paddr)
@@ -52,7 +54,7 @@ def read(f, phys, length):
     sys.exit(f'0x{phys:x} is not in the direct map')
 
 
-def main():
+def main() -> None:
     a = sys.argv[1:]
     with open('/proc/kcore', 'rb') as f:
         if len(a) == 2 and a[0] == 'find':
@@ -60,7 +62,8 @@ def main():
         elif len(a) in (3, 4) and a[0] == 'read':
             data = read(f, int(a[1], 0), int(a[2], 0))
             if len(a) == 4:
-                open(a[3], 'wb').write(data)
+                with open(a[3], 'wb') as out:
+                    out.write(data)
             else:
                 print(data.hex())
         else:
