@@ -1,0 +1,15 @@
+_commit: v0.1.13
+_src_path: https://forge.invalid/MrNoname3/repo-template.git
+ansible: false
+ci_timeout: 10
+copyright_year: '2026'
+description: 'Self-hosted AI services via rootless Podman + systemd quadlets — starting
+    with Ollama (GPU-accelerated LLM server). Clone, copy the env template, run one
+    script: reboot-safe, per-machine VRAM/RAM tuning, models never committed.'
+python_pin: true
+python_project: false
+python_version: '3.14'
+repo_name: ai-stack
+scan_identifiers: true
+shared_gate: true
+visibility: public

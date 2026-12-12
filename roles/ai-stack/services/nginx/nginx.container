@@ -1,0 +1,49 @@
+# Podman Quadlet unit for nginx, which authenticates the stack and is the only
+# service with a published port.
+#
+# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
+# service's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=nginx front door (authentication and routing for the AI stack)
+Wants=network-online.target
+After=network-online.target podman.socket ollama.service localai.service
+# An upstream that restarts comes back on a new container address, and nginx
+# resolves the name once at startup. PartOf makes the follow-up automatic.
+PartOf=ollama.service localai.service
+
+[Container]
+# Pinned so Renovate proposes updates as a PR; apply a bump with
+# `git pull && ./scripts/setup.sh`.
+Image=docker.io/library/nginx:1.31.10-alpine
+ContainerName=nginx
+# What scripts/status.sh lists. Without it a container started by hand looks
+# the same as one this repo manages.
+Label=ai-stack.service=nginx
+
+Network=AI-network
+NetworkAlias=nginx.local
+# The stack's only published port. Everything behind it authenticates nobody,
+# so widening this without the TLS discussed in SECURITY.md sends the key in
+# the clear.
+PublishPort=127.0.0.1:4000:8080
+
+Volume=__SERVICE_DIR__/conf:/etc/nginx/ai:Z,ro
+Volume=__SERVICE_DIR__/js:/etc/nginx/js:Z,ro
+# One key per client, gitignored and written by scripts/api-key.sh.
+Volume=__SERVICE_DIR__/keys:/etc/nginx/keys:Z,ro
+
+# Our nginx.conf, not the image's: load_module has to be in the main context.
+Exec=nginx -c /etc/nginx/ai/nginx.conf -g "daemon off;"
+
+[Service]
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

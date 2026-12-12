@@ -1,0 +1,53 @@
+# Podman Quadlet unit for the Ollama LLM server.
+#
+# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
+# service's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=Ollama LLM server
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# Pinned so Renovate proposes updates as a PR, which is the single update path
+# here; `AutoUpdate=registry` would fight it. See renovate.json.
+#
+# The plain image carries a Vulkan backend alongside ROCm and picks one at
+# startup. Vulkan is the faster of the two on this card; a "-rocm" tag works
+# too. See README "GPU backend".
+Image=docker.io/ollama/ollama:0.40.21
+ContainerName=ollama
+# What scripts/status.sh lists. Without it a container started by hand looks
+# the same as one this repo manages.
+Label=ai-stack.service=ollama
+EnvironmentFile=__SERVICE_DIR__/ollama.env
+
+# Joins the shared inter-container network so other services on this host can
+# reach the API at ollama.local:11434.
+# scripts/setup.sh creates the network if it does not exist yet.
+Network=AI-network
+NetworkAlias=ollama.local
+# No published port: the API has no authentication of its own, so it is
+# reachable over AI-network only and the nginx gateway is what clients talk
+# to. See SECURITY.md.
+
+Volume=__SERVICE_DIR__/data:/root/.ollama:U,Z
+
+# GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
+# which also wants /dev/kfd. The device needs no SELinux exemption; the :Z on
+# the volume above is what makes the mount readable, and it labels the state
+# for this container alone.
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+
+[Service]
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target
