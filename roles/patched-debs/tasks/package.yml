@@ -133,7 +133,7 @@
       when: patched_debs_kept.stdout_lines | length == 0
       ansible.builtin.script:
         cmd: >-
-          deb-src-entries {{ patched_deb.binary | quote }} {{ patched_debs_archive | quote }}
+          deb-src-entries.py {{ patched_deb.binary | quote }} {{ patched_debs_archive | quote }}
           /etc/apt/sources.list.d/patched-debs-src
         executable: /usr/bin/python3
       changed_when: true

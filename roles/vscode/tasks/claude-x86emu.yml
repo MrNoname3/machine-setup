@@ -12,7 +12,7 @@
 
 - name: Install the x86emu binfmt interpreter and the extension shim script
   ansible.builtin.copy:
-    src: "{{ item }}"
+    src: "{{ item }}.sh"
     dest: "/usr/local/libexec/{{ item }}"
     owner: root
     group: root

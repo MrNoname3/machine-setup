@@ -43,7 +43,7 @@
 
 - name: Put the archive's build back for the sources no longer patched
   ansible.builtin.script:
-    cmd: release-patched {{ item | quote }} {{ patched_debs_ppa_uri | quote }}
+    cmd: release-patched.py {{ item | quote }} {{ patched_debs_ppa_uri | quote }}
     executable: /usr/bin/python3
   loop: >-
     {{ patched_debs_markers.files | default([]) | map(attribute='path') | map('basename')

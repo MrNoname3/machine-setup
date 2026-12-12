@@ -76,7 +76,7 @@
 
     - name: Install the compositor's open-file check
       ansible.builtin.copy:
-        src: compositor-fd-watch
+        src: compositor-fd-watch.sh
         dest: /usr/local/bin/compositor-fd-watch
         owner: root
         group: root
@@ -436,13 +436,13 @@
     # Named to run ahead of the dkms hook, which builds the tree it adds.
     - name: Install the kernel hook for new kernel series
       ansible.builtin.file:
-        src: /usr/local/share/nouveau-patched/kernel-postinst
+        src: /usr/local/share/nouveau-patched/kernel-postinst.sh
         dest: /etc/kernel/postinst.d/00-nouveau-patched
         state: link
 
     - name: Remove the trees no installed kernel needs
       ansible.builtin.command: >-
-        /usr/local/share/nouveau-patched/kernel-postinst {{ ansible_facts['kernel'] }}
+        /usr/local/share/nouveau-patched/kernel-postinst.sh {{ ansible_facts['kernel'] }}
       register: nouveau_patched_pruned
       changed_when: nouveau_patched_pruned.stdout | length > 0
 
@@ -615,7 +615,7 @@
 
     - name: Install the profile applier
       ansible.builtin.copy:
-        src: amdgpu-tune
+        src: amdgpu-tune.sh
         dest: /usr/local/bin/amdgpu-tune
         owner: root
         group: root

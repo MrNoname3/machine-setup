@@ -135,7 +135,7 @@
 
     - name: Install the scripts run around the upgrade
       ansible.builtin.copy:
-        src: "{{ item }}"
+        src: "{{ item }}.sh"
         dest: /usr/local/libexec/{{ item }}
         owner: root
         group: root

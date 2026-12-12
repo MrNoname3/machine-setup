@@ -49,7 +49,7 @@
 
     - name: Install the notification and self-test scripts
       ansible.builtin.copy:
-        src: "{{ item }}"
+        src: "{{ item }}.sh"
         dest: /usr/local/libexec/{{ item }}
         owner: root
         group: root
@@ -62,7 +62,7 @@
 
     - name: Install the rewrite script
       ansible.builtin.template:
-        src: disk-health-refresh.j2
+        src: disk-health-refresh.sh.j2
         dest: /usr/local/libexec/disk-health-refresh
         owner: root
         group: root
@@ -70,7 +70,7 @@
 
     - name: Install the login-time alert replay
       ansible.builtin.copy:
-        src: disk-health-alerts
+        src: disk-health-alerts.sh
         dest: /usr/local/bin/disk-health-alerts
         owner: root
         group: root
@@ -86,7 +86,7 @@
 
     - name: Install the smartd configuration writer
       ansible.builtin.template:
-        src: disk-health-smartd-conf.j2
+        src: disk-health-smartd-conf.sh.j2
         dest: /usr/local/libexec/disk-health-smartd-conf
         owner: root
         group: root
@@ -113,7 +113,7 @@
       block:
         - name: Install the hard disk power script
           ansible.builtin.template:
-            src: disk-health-hdd-power.j2
+            src: disk-health-hdd-power.sh.j2
             dest: /usr/local/libexec/disk-health-hdd-power
             owner: root
             group: root

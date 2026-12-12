@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOL = os.path.join(HERE, "iwlwifi-akm-patch")
+TOOL = os.path.join(HERE, "iwlwifi-akm-patch.py")
 loader = importlib.machinery.SourceFileLoader("akm", TOOL)
 akm = importlib.util.module_from_spec(importlib.util.spec_from_loader("akm", loader))
 loader.exec_module(akm)

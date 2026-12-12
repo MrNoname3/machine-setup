@@ -38,7 +38,7 @@
 
     - name: Install the patch tool
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/tools/iwlwifi-akm-patch/iwlwifi-akm-patch"
+        src: "{{ playbook_dir }}/tools/iwlwifi-akm-patch/iwlwifi-akm-patch.py"
         dest: /usr/local/sbin/iwlwifi-akm-patch
         owner: root
         group: root

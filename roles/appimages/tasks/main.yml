@@ -146,7 +146,7 @@
 
     - name: Install the AppImage update script
       ansible.builtin.copy:
-        src: appimage-update
+        src: appimage-update.py
         dest: "/home/{{ primary_user }}/.local/bin/appimage-update"
         mode: "0755"
 

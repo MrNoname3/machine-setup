@@ -137,7 +137,7 @@
 # The menu entry runs mintupdate from PATH, where /usr/local/bin comes first.
 - name: Run Update Manager on Xwayland in the Wayland session (Cinnamon)
   ansible.builtin.copy:
-    src: mintupdate
+    src: mintupdate.sh
     dest: /usr/local/bin/mintupdate
     owner: root
     group: root
@@ -202,7 +202,7 @@
 # when there is something to review.
 - name: Set the panel applets' settings
   ansible.builtin.script:
-    cmd: cinnamon-applet-settings {{ item.uuid | quote }} {{ item.settings | to_json | quote }}
+    cmd: cinnamon-applet-settings.py {{ item.uuid | quote }} {{ item.settings | to_json | quote }}
     executable: /usr/bin/python3
   environment:
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ primary_user_uid }}/bus"

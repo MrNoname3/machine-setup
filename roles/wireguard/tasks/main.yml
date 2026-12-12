@@ -8,7 +8,7 @@
 
 - name: Deploy the WireGuard auto-VPN NetworkManager dispatcher
   ansible.builtin.template:
-    src: 50-wg-autovpn.j2
+    src: 50-wg-autovpn.sh.j2
     dest: /etc/NetworkManager/dispatcher.d/50-wg-autovpn
     owner: root
     group: root
