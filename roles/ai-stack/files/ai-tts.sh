@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# tts.sh — turn text into an audio file using the speech service.
+# ai-tts — turn text into an audio file using the speech service.
 #
 set -euo pipefail
 
@@ -27,7 +27,7 @@ Options:
 Environment:
   TTS_URL, TTS_MODEL, TTS_VOICE   defaults for -u, -m and -v
   AI_STACK_API_KEY                bearer token; the 'cli' key from
-                                  api-key.sh when unset
+                                  ai-key when unset
 
 Examples:
   $SELF -o welcome.mp3 "Dinner is ready."
@@ -62,10 +62,10 @@ shift $((OPTIND - 1))
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
-# nginx wants a key. Take this script's own from api-key.sh when the
+# nginx wants a key. Take this script's own from ai-key when the
 # environment does not carry one, so it works with no arguments.
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
@@ -75,7 +75,7 @@ if [ -n "${LIST:-}" ]; then
   curl -sf --max-time 10 "${auth[@]}" "$URL/models" \
     | python3 -c 'import sys,json
 for m in json.load(sys.stdin)["data"]: print(" ", m["id"])' \
-    || die "cannot reach $URL — is the service running? (scripts/status.sh)"
+    || die "cannot reach $URL — is the service running? (ai-status)"
   exit 0
 fi
 
@@ -114,7 +114,7 @@ json.dump({"model":sys.argv[1],"voice":sys.argv[2],"input":sys.argv[3],
 code=$(curl -s -o "$tmp/out" -w '%{http_code}' --max-time 900 \
   -H 'Content-Type: application/json' "${auth[@]}" \
   -d "@$tmp/req.json" "$URL/audio/speech") \
-  || die "cannot reach $URL — is the service running? (scripts/status.sh)"
+  || die "cannot reach $URL — is the service running? (ai-status)"
 
 if [ "$code" != 200 ]; then
   # The server reports a bad voice or a missing model as JSON in the body, so

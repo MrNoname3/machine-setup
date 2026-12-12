@@ -22,6 +22,7 @@ roles_enabled:
   - vscode          # user settings for the flatpak VS Code (install via flatpaks)
   - containers      # rootless Podman user services (stack ships with the image)
   - ci-runner       # a Gitea Actions runner (limits below)
+  - ai-stack        # ollama, LocalAI and their nginx gateway, opencode's config
   - storage         # encrypted data disks (storage_disks below; needs root)
   - journal         # cap the systemd journal and core dumps (needs root)
   - connectivity-check  # no captive-portal probe to Fedora (needs root)

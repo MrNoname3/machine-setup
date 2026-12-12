@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-#
-# api-key.sh — one API key per client of the stack, kept where nginx reads them.
-#
+# ai-key: one API key per client of the AI stack, kept where nginx reads them.
+# Managed by Ansible (ai-stack role); edit roles/ai-stack/templates/ai-key.sh.j2.
 set -euo pipefail
 
 SELF=$(basename "$0")
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KEYS="$REPO/services/nginx/keys/clients.map"
+KEYS={{ (containers_dir ~ '/nginx/keys/clients.map') | quote }}
 URL="${AI_STACK_URL:-http://127.0.0.1:4000}"
 
 usage() {

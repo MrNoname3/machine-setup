@@ -1,0 +1,12 @@
+---
+# The command-line tools in files/, installed as ~/.local/bin/<name> without
+# the extension; ai-key is a template, as it names the key file's path.
+ai_stack_commands:
+  - ai-status.sh
+  - ai-logs.sh
+  - ai-stt.sh
+  - ai-tts.sh
+  - ai-vision.sh
+  - ai-decide.sh
+  - ai-image.sh
+  - ai-bench.py

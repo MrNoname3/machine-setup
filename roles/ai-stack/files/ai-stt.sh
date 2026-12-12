@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# stt.sh — transcribe audio files with the speech service.
+# ai-stt — transcribe audio files with the speech service.
 #
 set -euo pipefail
 
@@ -23,7 +23,7 @@ Options:
 
 Environment:
   STT_URL, STT_MODEL   defaults for -u and -m
-  AI_STACK_API_KEY     bearer token; the 'cli' key from api-key.sh when
+  AI_STACK_API_KEY     bearer token; the 'cli' key from ai-key when
                        unset
 
 Examples:
@@ -57,10 +57,10 @@ shift $((OPTIND - 1))
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
-# nginx wants a key. Take this script's own from api-key.sh when the
+# nginx wants a key. Take this script's own from ai-key when the
 # environment does not carry one, so it works with no arguments.
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
@@ -82,7 +82,7 @@ for f in "$@"; do
   code=$(curl -s -o "$tmp/out" -w '%{http_code}' --max-time 900 \
     "${auth[@]}" -F "file=@$f" -F "model=$MODEL" "${lang[@]}" \
     "$URL/audio/transcriptions") \
-    || die "cannot reach $URL — is the service running? (scripts/status.sh)"
+    || die "cannot reach $URL — is the service running? (ai-status)"
 
   if [ "$code" != 200 ]; then
     msg=$(python3 -c 'import json,sys

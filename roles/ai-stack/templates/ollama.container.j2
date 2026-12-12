@@ -1,8 +1,5 @@
-# Podman Quadlet unit for the Ollama LLM server.
-#
-# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
-# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
-# service's absolute path and installs the processed unit. See README.md.
+# Managed by Ansible (ai-stack role): the Quadlet unit of the Ollama LLM server.
+# Edit roles/ai-stack/templates/ollama.container.j2 instead.
 
 [Unit]
 Description=Ollama LLM server
@@ -10,29 +7,27 @@ Wants=network-online.target
 After=network-online.target podman.socket
 
 [Container]
-# Pinned so Renovate proposes updates as a PR, which is the single update path
-# here; `AutoUpdate=registry` would fight it. See renovate.json.
+# The version is pinned in ollama.image, which pulls it.
 #
 # The plain image carries a Vulkan backend alongside ROCm and picks one at
 # startup. Vulkan is the faster of the two on this card; a "-rocm" tag works
 # too. See README "GPU backend".
-Image=docker.io/ollama/ollama:0.40.21
+Image=ollama.image
 ContainerName=ollama
-# What scripts/status.sh lists. Without it a container started by hand looks
-# the same as one this repo manages.
+# What ai-status lists. Without it a container started by hand looks the
+# same as one the playbook manages.
 Label=ai-stack.service=ollama
-EnvironmentFile=__SERVICE_DIR__/ollama.env
+EnvironmentFile={{ containers_dir }}/ollama/ollama.env
 
 # Joins the shared inter-container network so other services on this host can
 # reach the API at ollama.local:11434.
-# scripts/setup.sh creates the network if it does not exist yet.
-Network=AI-network
+Network=ai-network.network
 NetworkAlias=ollama.local
 # No published port: the API has no authentication of its own, so it is
 # reachable over AI-network only and the nginx gateway is what clients talk
 # to. See SECURITY.md.
 
-Volume=__SERVICE_DIR__/data:/root/.ollama:U,Z
+Volume={{ containers_dir }}/ollama/data:/root/.ollama:U,Z
 
 # GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
 # which also wants /dev/kfd. The device needs no SELinux exemption; the :Z on

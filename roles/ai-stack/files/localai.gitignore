@@ -1,0 +1,7 @@
+# containers/localai/: the model files, the backends LocalAI extracts and its
+# runtime data stay out of the containers repository, being large or owned by
+# the container's users; the model YAMLs, which configure them, are tracked.
+/backends/
+/data/
+/models/*
+!/models/*.yaml

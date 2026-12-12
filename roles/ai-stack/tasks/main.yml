@@ -1,0 +1,247 @@
+---
+- name: Check the stack's state setting
+  ansible.builtin.assert:
+    that: ai_stack_state in ['present', 'absent', 'purged']
+    fail_msg: "ai_stack_state is present, absent or purged, not '{{ ai_stack_state }}'."
+    quiet: true
+
+- name: Install and run the stack
+  when: ai_stack_state == 'present'
+  become: false
+  vars:
+    home: "/home/{{ primary_user }}"
+    quadlet_dir: "{{ home }}/.config/containers/systemd"
+  block:
+    # opencode would otherwise let a local model read files outside the
+    # project, ~/.git-credentials among them.
+    - name: Check opencode's sandboxing rule
+      vars:
+        rules: >-
+          {{ (lookup('ansible.builtin.file', 'opencode.json') | from_json).permissions
+             | selectattr('action', 'eq', 'external_directory') | list }}
+      ansible.builtin.assert:
+        that: rules | length > 0 and rules[-1].resource == '*' and rules[-1].effect == 'deny'
+        fail_msg: >-
+          The last external_directory rule of roles/ai-stack/files/opencode.json
+          must deny "*": opencode applies the last match.
+        quiet: true
+
+    # Before containers-dir commits what is there: the ignore files keep the
+    # models out of that commit.
+    - name: Create the services' directories
+      ansible.builtin.file:
+        path: "{{ containers_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [ollama, localai, nginx]
+
+    - name: Keep the models out of the containers repository
+      ansible.builtin.copy:
+        src: "{{ item }}.gitignore"
+        dest: "{{ containers_dir }}/{{ item }}/.gitignore"
+        mode: "0644"
+      loop: [ollama, localai]
+
+    - name: Prepare containers/
+      ansible.builtin.import_role:
+        name: containers-dir
+
+    # Existing ones are left as they are: LocalAI's belong to its container's
+    # user.
+    - name: Look for the services' state directories
+      ansible.builtin.stat:
+        path: "{{ containers_dir }}/{{ item }}"
+      register: ai_stack_state_dirs
+      loop:
+        - ollama/data
+        - localai/models
+        - localai/backends
+        - localai/configuration
+        - localai/data
+        - nginx/conf
+        - nginx/js
+        - nginx/keys
+
+    - name: Create the missing state directories
+      ansible.builtin.file:
+        path: "{{ containers_dir }}/{{ item.item }}"
+        state: directory
+        mode: "{{ '0700' if item.item == 'nginx/keys' else '0755' }}"
+      loop: "{{ ai_stack_state_dirs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: not item.stat.exists
+
+    - name: Write the services' settings
+      ansible.builtin.template:
+        src: "{{ item }}.env.j2"
+        dest: "{{ containers_dir }}/{{ item }}/{{ item }}.env"
+        mode: "0644"
+      loop: [ollama, localai]
+      notify: Restart the AI stack
+
+    - name: Install nginx's configuration
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ containers_dir }}/nginx/{{ item.dest }}"
+        mode: "0644"
+      loop:
+        - { src: nginx.conf, dest: conf/nginx.conf }
+        - { src: gateway.js, dest: js/gateway.js }
+      notify: Restart the AI stack
+
+    - name: Create ~/.local/bin and the Quadlet directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ home }}/.local/bin"
+        - "{{ quadlet_dir }}"
+
+    - name: Install the stack's commands
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ home }}/.local/bin/{{ item | regex_replace('\\.(sh|py)$', '') }}"
+        mode: "0755"
+      loop: "{{ ai_stack_commands }}"
+
+    - name: Install the key command
+      ansible.builtin.template:
+        src: ai-key.sh.j2
+        dest: "{{ home }}/.local/bin/ai-key"
+        mode: "0755"
+
+    - name: Install the stack's image and network units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ quadlet_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [ollama.image, localai.image, nginx.image, ai-network.network]
+      notify: Restart the AI stack
+
+    - name: Install the stack's container units
+      ansible.builtin.template:
+        src: "{{ item }}.container.j2"
+        dest: "{{ quadlet_dir }}/{{ item }}.container"
+        mode: "0644"
+      loop: [ollama, localai, nginx]
+      notify: Restart the AI stack
+
+    # Lingering starts the user's services at boot, without a login.
+    - name: Enable lingering for the primary user
+      ansible.builtin.command: loginctl enable-linger {{ primary_user | quote }}
+      args:
+        creates: /var/lib/systemd/linger/{{ primary_user }}
+
+    # A check run installs no unit, so the services it would start are unknown.
+    - name: Start the stack
+      ansible.builtin.systemd_service:
+        name: "{{ item }}.service"
+        scope: user
+        state: started
+        daemon_reload: true
+      loop: [ollama, localai, nginx]
+      ignore_errors: "{{ ansible_check_mode }}"
+
+    - name: Apply a changed configuration now
+      ansible.builtin.meta: flush_handlers
+
+    # 200 once nginx and both services behind it take work; 503 names the one
+    # that does not.
+    - name: Check that the stack answers
+      ansible.builtin.uri:
+        url: http://127.0.0.1:4000/healthz
+      register: ai_stack_health
+      until: ai_stack_health.status == 200
+      retries: 12
+      delay: 5
+      when: not ansible_check_mode
+
+    - name: Install opencode's config
+      ansible.builtin.copy:
+        src: opencode.json
+        dest: "{{ home }}/.config/opencode/opencode.json"
+        mode: "0644"
+
+    # opencode has a key of its own, so revoking it leaves every other client
+    # working.
+    - name: Read opencode's API key
+      ansible.builtin.command: "{{ home }}/.local/bin/ai-key opencode"
+      register: ai_stack_opencode_key
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Create opencode's API key
+      ansible.builtin.command: "{{ home }}/.local/bin/ai-key new opencode"
+      register: ai_stack_opencode_new_key
+      changed_when: true
+      no_log: true
+      when:
+        - not ansible_check_mode
+        - ai_stack_opencode_key.rc != 0
+
+    # opencode.json reads it from this file; no trailing newline, as the whole
+    # content becomes the header value.
+    - name: Give opencode its API key
+      ansible.builtin.copy:
+        content: "{{ (ai_stack_opencode_new_key.stdout if ai_stack_opencode_key.rc != 0
+                      else ai_stack_opencode_key.stdout) | trim }}"
+        dest: "{{ home }}/.config/opencode/ai-stack-key"
+        mode: "0600"
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Record the deployed state
+      ansible.builtin.import_role:
+        name: containers-dir
+        tasks_from: commit
+
+- name: Remove the stack
+  when: ai_stack_state in ['absent', 'purged']
+  become: false
+  vars:
+    home: "/home/{{ primary_user }}"
+    quadlet_dir: "{{ home }}/.config/containers/systemd"
+  block:
+    - name: Stop the stack and its network
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
+        state: stopped
+      loop: [nginx.service, localai.service, ollama.service, ai-network-network.service]
+      failed_when: false # never installed is fine
+
+    - name: Remove the stack's units, commands and opencode's config
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: >-
+        {{ ['ollama', 'localai', 'nginx'] | product(['.container', '.image']) | map('join')
+           | map('regex_replace', '^', quadlet_dir ~ '/') | list
+           + [quadlet_dir ~ '/ai-network.network',
+              home ~ '/.config/opencode/opencode.json', home ~ '/.config/opencode/ai-stack-key']
+           + (ai_stack_commands + ['ai-key']) | map('regex_replace', '\.(sh|py)$', '')
+             | map('regex_replace', '^', home ~ '/.local/bin/') | list }}
+
+    - name: Reload the user's units
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+
+    - name: Remove the stack's network
+      ansible.builtin.command: podman network rm --force AI-network
+      register: ai_stack_network_rm
+      changed_when: ai_stack_network_rm.rc == 0
+      failed_when: false # already gone
+
+    # LocalAI's files belong to its container's user, which only podman unshare
+    # can delete.
+    - name: Delete the models, the backends and the client keys
+      ansible.builtin.command: >-
+        podman unshare rm -rf
+        {{ containers_dir }}/ollama {{ containers_dir }}/localai {{ containers_dir }}/nginx
+      changed_when: true
+      when: ai_stack_state == 'purged'

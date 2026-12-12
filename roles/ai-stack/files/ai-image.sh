@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# image.sh — generate a PNG from a prompt, or edit an image by instruction.
+# ai-image — generate a PNG from a prompt, or edit an image by instruction.
 #
 set -euo pipefail
 
@@ -30,7 +30,7 @@ Options:
 Environment:
   IMAGE_URL, IMAGE_MODEL   defaults for -u and -m
   EDIT_MODEL               default for -m with -i
-  AI_STACK_API_KEY         bearer token; the 'cli' key from api-key.sh when
+  AI_STACK_API_KEY         bearer token; the 'cli' key from ai-key when
                            unset
 
 Examples:
@@ -82,7 +82,7 @@ command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
@@ -118,7 +118,7 @@ def dimensions(data):
                 h, w = struct.unpack(">HH", data[i + 5:i + 9])
                 return w, h
             i += 2 + length
-    sys.exit("image.sh: '%s' is not a png or jpg." % path)
+    sys.exit("ai-image: '%s' is not a png or jpg." % path)
 
 refs = []
 for path in inputs:
@@ -141,7 +141,7 @@ PY
 code=$(curl -s -o "$tmp/out.json" -w '%{http_code}' --max-time 1800 \
   -H 'Content-Type: application/json' "${auth[@]}" \
   -d "@$tmp/req.json" "$URL/images/generations") \
-  || die "cannot reach $URL — is the service running? (scripts/status.sh)"
+  || die "cannot reach $URL — is the service running? (ai-status)"
 
 if [ "$code" != 200 ]; then
   msg=$(python3 -c 'import json,sys

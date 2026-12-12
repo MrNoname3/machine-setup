@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# decide.sh — ask a decision model typed questions about a text or images.
+# ai-decide — ask a decision model typed questions about a text or images.
 #
 set -euo pipefail
 
@@ -34,7 +34,7 @@ Options:
 Environment:
   DECIDE_URL, DECIDE_MODEL   defaults for -u and -m
   DECIDE_IMAGE_MODEL         default for -m with -i
-  AI_STACK_API_KEY           bearer token; the 'cli' key from api-key.sh when
+  AI_STACK_API_KEY           bearer token; the 'cli' key from ai-key when
                              unset
 
 Examples:
@@ -111,7 +111,7 @@ if ! $HAVE_STATE; then
 fi
 
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
@@ -131,7 +131,7 @@ if state_file:
         try:
             state = json.loads(text)
         except ValueError as e:
-            sys.exit("decide.sh: %s is not valid JSON: %s" % (state_file, e))
+            sys.exit("ai-decide: %s is not valid JSON: %s" % (state_file, e))
     else:
         state = text.strip()
 
@@ -144,16 +144,16 @@ for i, spec in enumerate(specs, 1):
     m = re.match(r"([A-Za-z_][\w-]*)=(.*)", head)
     name, text = (m.group(1), m.group(2).strip()) if m else ("q%d" % i, head)
     if name in questions:
-        sys.exit("decide.sh: two questions are called '%s'." % name)
+        sys.exit("ai-decide: two questions are called '%s'." % name)
     if not text:
-        sys.exit("decide.sh: question '%s' has no text." % name)
+        sys.exit("ai-decide: question '%s' has no text." % name)
     if kind == "n":
         if options:
-            sys.exit("decide.sh: -n '%s' is yes or no and takes no options." % name)
+            sys.exit("ai-decide: -n '%s' is yes or no and takes no options." % name)
         questions[name] = {"type": "noul", "instructions": text}
         continue
     if not 2 <= len(options) <= 26:
-        sys.exit("decide.sh: '%s' needs 2 to 26 options, separated by '|'." % name)
+        sys.exit("ai-decide: '%s' needs 2 to 26 options, separated by '|'." % name)
     if kind == "c":
         criteria = {}
         for opt in options:
@@ -184,8 +184,8 @@ except Exception:
     except Exception:
         title = re.search(r"<title>(.*?)</title>", raw)
         msg = (title.group(1) if title else raw.strip()[:200]) or \
-            "no answer - is the service running? (scripts/status.sh)"
-    print("decide.sh: %s" % msg, file=sys.stderr)
+            "no answer - is the service running? (ai-status)"
+    print("ai-decide: %s" % msg, file=sys.stderr)
     sys.exit(1)
 
 if sys.argv[2] == "true":

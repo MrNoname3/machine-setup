@@ -17,14 +17,16 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import Any
 
 GEN_PROMPT = "Explain what a container image layer is, in about 120 words."
 FILLER = "The quick brown fox jumps over the lazy dog. "
 
 
-def call(base, model, prompt, max_tokens, stream=False, timeout=1800, key=None):
+def call(base: str, model: str, prompt: str, max_tokens: int, stream: bool = False,
+         timeout: int = 1800, key: str | None = None) -> tuple[float, dict[str, Any], float | None]:
     """One chat completion. Returns (elapsed, usage, time-to-first-token)."""
-    body = {"model": model, "messages": [{"role": "user", "content": prompt}],
+    body: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "stream": stream, "temperature": 0}
     headers = {"Content-Type": "application/json"}
     if key:
@@ -37,13 +39,13 @@ def call(base, model, prompt, max_tokens, stream=False, timeout=1800, key=None):
     if not stream:
         return time.time() - start, json.loads(resp.read()).get("usage", {}), None
 
-    ttft = None
+    ttft: float | None = None
     for raw in resp:
         line = raw.decode().strip()
         if not line.startswith("data:") or line.endswith("[DONE]"):
             continue
         try:
-            delta = json.loads(line[5:])["choices"][0].get("delta", {})
+            delta: dict[str, Any] = json.loads(line[5:])["choices"][0].get("delta", {})
         except (ValueError, KeyError, IndexError):
             continue
         # A reasoning model emits its thinking first; that token still counts
@@ -53,8 +55,8 @@ def call(base, model, prompt, max_tokens, stream=False, timeout=1800, key=None):
     return time.time() - start, {}, ttft
 
 
-def generation(args):
-    rates = []
+def generation(args: argparse.Namespace) -> None:
+    rates: list[float] = []
     for _ in range(args.runs):
         elapsed, usage, _ = call(args.url, args.model, GEN_PROMPT, 250, key=args.key)
         rates.append(usage.get("completion_tokens", 0) / elapsed)
@@ -63,7 +65,7 @@ def generation(args):
           f"   (min {rates[0]:.1f}, max {rates[-1]:.1f}, {args.runs} runs)")
 
 
-def first_token(args):
+def first_token(args: argparse.Namespace) -> None:
     times = [t for t in (call(args.url, args.model, "Count from one to twenty.",
                               200, stream=True, key=args.key)[2]
                          for _ in range(args.runs)) if t]
@@ -71,16 +73,16 @@ def first_token(args):
         print(f"  first token     {statistics.median(times):6.2f} s")
 
 
-def prompt_processing(args):
+def prompt_processing(args: argparse.Namespace) -> None:
     # Roughly 13k tokens: long enough to measure prefill, short enough that a
     # small default context still accepts it.
     prompt = FILLER * 1200 + "\n\nReply with one word."
     elapsed, usage, _ = call(args.url, args.model, prompt, 8, key=args.key)
-    tokens = usage.get("prompt_tokens", 0)
+    tokens: int = usage.get("prompt_tokens", 0)
     print(f"  prompt intake   {tokens/elapsed:6.0f} tok/s   ({tokens} tokens in {elapsed:.2f} s)")
 
 
-def long_context(args):
+def long_context(args: argparse.Namespace) -> None:
     prompt = FILLER * (args.context // 11) + "\n\nReply with one word."
     try:
         elapsed, usage, _ = call(args.url, args.model, prompt, 8, key=args.key)
@@ -91,13 +93,13 @@ def long_context(args):
     print(f"  long context    {usage.get('prompt_tokens')} tokens accepted in {elapsed:.1f} s")
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(
         description="Measure an OpenAI-compatible chat endpoint.",
         epilog="Examples:\n"
-               "  scripts/bench.py --key \"$KEY\" http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
-               "  scripts/bench.py -g -n 10 http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
-               "  scripts/bench.py -l --context 46000 http://127.0.0.1:4000 gpt-oss:20b-ggml",
+               "  ai-bench --key \"$KEY\" http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
+               "  ai-bench -g -n 10 http://127.0.0.1:4000 gpt-oss:20b-ggml\n"
+               "  ai-bench -l --context 46000 http://127.0.0.1:4000 gpt-oss:20b-ggml",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url", help="base URL, e.g. http://127.0.0.1:4000")
     ap.add_argument("model", help="model name as the server lists it")

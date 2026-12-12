@@ -108,9 +108,9 @@ Read only what the task needs:
 | Open items and plans | `work/later.md` (untracked; search it, it is long) |
 
 The long documents (`roles/graphics`, `roles/appimages`, `roles/ci-runner`,
-`tools/mmiotrace-live` and its subdirectories, `tools/gpu-tune`,
-`tools/mem-tune`) are reference material: search them for the section the
-task needs, do not read them whole.
+`roles/ai-stack`, `tools/mmiotrace-live` and its subdirectories,
+`tools/gpu-tune`, `tools/mem-tune`) are reference material: search them for
+the section the task needs, do not read them whole.
 
 ## Publishing here
 

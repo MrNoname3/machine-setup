@@ -22,18 +22,18 @@ see [GPU backend](#gpu-backend-vulkan-not-rocm).
 ## Layout
 
 ```
-services/<name>/<name>.container     quadlet template — this is what defines a service
-services/<name>/<name>.env.example   per-machine tuning template
-services/<name>/{data,models,…}/     state; created by setup.sh, gitignored
-
-scripts/                             lifecycle + agent tooling, service-agnostic
-skills/  rules/  opencode/           agent configuration, not tied to a service
-work/                                working files; in the repo, out of git
+templates/<name>.container.j2    a service's Quadlet unit
+files/<name>.image               its image, pinned; Renovate proposes updates
+templates/<name>.env.j2          its settings; the per-machine ones are variables
+files/nginx.conf, gateway.js     the gateway
+files/ai-*, templates/ai-key.sh.j2   the command-line tools, as ~/.local/bin/ai-*
+files/opencode.json              opencode's config for the local models
 ```
 
-Adding a service means adding `services/<name>/<name>.container`. The scripts
-read the rest out of it — including which state directories to create, which
-they take from its `Volume=` lines — so none of them needs an edit.
+The state is in `containers/<name>/` of the main checkout (see the
+repository's [README](../../README.md)): ollama's models, LocalAI's models and
+backends, nginx's client keys. `files/<name>.gitignore` keeps the models out
+of the containers repository.
 
 ---
 
@@ -41,7 +41,8 @@ they take from its `Volume=` lines — so none of them needs an edit.
 
 - Rootless **Podman ≥ 4.4** (developed on 5.8.7).
 - A **systemd** user session (`systemctl --user` works).
-- Permission to enable **lingering** (`loginctl enable-linger <user>`; may need sudo).
+- **Lingering** for the user, so the services start at boot without a login;
+  the role enables it.
 - A GPU with the right host driver and a `/dev/dri` render node for the
   Vulkan backend (AMD/Intel; NVIDIA works too via its own Vulkan ICD). No GPU?
   Drop the `AddDevice=`/`GroupAdd=` lines from the
@@ -49,11 +50,9 @@ they take from its `Volume=` lines — so none of them needs an edit.
 - A Podman network named `AI-network` that other containers on this host can
   also join. The services find each other by alias on it — `ollama.local:11434`,
   `localai.local:8080` — and it is the only way to reach the two that publish
-  no port. `setup.sh` creates it on the private subnet `10.89.21.0/24` if it
-  does not exist; set `AI_NETWORK_SUBNET` to pick another where that one is
-  taken. A network that already exists is left alone, with a warning if its
-  subnet differs. Moving one means recreating it, with every container on it
-  stopped:
+  no port. `files/ai-network.network` creates it on the private subnet
+  `10.89.21.0/24`; a network of that name that already exists is kept as it
+  is. Moving one means recreating it, with every container on it stopped:
 
   ```bash
   systemctl --user stop nginx ollama localai
@@ -64,30 +63,25 @@ they take from its `Volume=` lines — so none of them needs an edit.
 
 ---
 
-## Quick start
+## Running it
+
+The stack runs where the host's `roles_enabled` lists `ai-stack`; the role
+runs on its own too, with no root step:
 
 ```bash
-git clone <this-repo> ai-stack
-cd ai-stack
-
-# Install + start everything (idempotent — safe to re-run; --dry-run previews).
-# Copies each <name>.env.example to <name>.env on first run; the defaults are
-# fine to start with, and tuned per machine afterwards.
-./scripts/setup.sh
+./scripts/apply.sh <host> --tags ai-stack    # desktop-bazzite: add -e ansible_become=false
 ```
 
 nginx starts with no keys and refuses everything until it has some. Give the
-command-line scripts theirs:
+command-line tools theirs:
 
 ```bash
-./scripts/api-key.sh new cli
-curl -s -H "Authorization: Bearer $(./scripts/api-key.sh cli)" http://127.0.0.1:4000/v1/models
+ai-key new cli
+curl -s -H "Authorization: Bearer $(ai-key cli)" http://127.0.0.1:4000/v1/models
 ```
 
-`scripts/tts.sh` and `scripts/stt.sh` take the `cli` key themselves, and
-`scripts/install-opencode.sh` creates one named `opencode`.
-
-One service at a time: `./scripts/setup.sh ollama`.
+`ai-tts` and `ai-stt` take the `cli` key themselves, and the role creates one
+named `opencode`.
 
 ---
 
@@ -141,7 +135,7 @@ path: `/v1/audio/*` and `/v1/images/*` go to LocalAI, everything else to
 ollama. The two never serve the same route, so nothing has to read a model name out of a
 request body.
 
-`services/nginx/conf/nginx.conf` is the whole of it. It replaces the image's
+`files/nginx.conf` is the whole of it. It replaces the image's
 own rather than adding to `conf.d`, because `load_module` is only legal in the
 main context.
 
@@ -156,26 +150,26 @@ touching the rest, and the access log names who asked:
 ```
 
 ```bash
-./scripts/api-key.sh new homeassistant    # prints the new key
-./scripts/api-key.sh homeassistant        # prints it again later
-./scripts/api-key.sh list
-./scripts/api-key.sh revoke homeassistant
+ai-key new homeassistant    # prints the new key
+ai-key homeassistant        # prints it again later
+ai-key list
+ai-key revoke homeassistant
 ```
 
-The keys live in `services/nginx/keys/clients.map`, gitignored, one
+The keys live in `containers/nginx/keys/clients.map`, gitignored, one
 `"Bearer <key>" <name>;` line each, and nginx pulls that file into the `map`
 that decides who a request belongs to. A header that matches no line maps to
 an empty name, and an empty name is refused.
 
 nginx reads the file only at startup and on reload, and a reload hands over to
 new workers asynchronously, so a revoked key keeps working for about a tenth of
-a second after nginx has been told. `api-key.sh` therefore does not return
+a second after nginx has been told. `ai-key` therefore does not return
 until the gateway answers the way it should: 200 for a new key, 401 for a
 revoked one.
 
 ### What njs answers
 
-Three routes go through `services/nginx/js/gateway.js` rather than straight to
+Three routes go through `files/gateway.js` rather than straight to
 an upstream, because neither upstream can handle them alone.
 
 `/v1/models` subrequests both listings and concatenates them. An upstream that
@@ -248,7 +242,7 @@ Streaming also **ignores `response_format` and emits WAV/PCM**, since the
 container formats want a header the encoder cannot write until it knows the
 length. So a player that consumes bytes as they arrive wants `"stream": true`,
 and something that wants an `.mp3` on disk wants the default — which is why
-`scripts/tts.sh` does not pass it.
+`ai-tts` does not pass it.
 
 For a voice assistant, use it: the wait before audio starts otherwise grows
 with the length of the answer.
@@ -271,10 +265,10 @@ local ones: routing across vendors is what it is actually for.
 
 ### Per-machine tuning
 
-The machine-specific knobs live in **`services/ollama/ollama.env`** (gitignored,
-not secret), so the same repo can drive a laptop with a small GPU and a desktop
-with a big one. Edit it, then `./scripts/setup.sh ollama` to restart with the
-new values.
+The machine-specific knobs are the role's `ai_stack_ollama_*` variables
+([defaults/main.yml](defaults/main.yml)), set in the host's `host_vars`, so a
+laptop with a small GPU and a desktop with a big one take the same role. The
+role writes them into `containers/ollama/ollama.env` and restarts the stack.
 
 | Variable | Meaning | Too high costs you |
 |---|---|---|
@@ -340,7 +334,7 @@ Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
 Near-identical file sizes (~14 GB), a ~7× difference in context cost. So this
 value is tuned per model family, not per model size: a small-KV MoE handles 64k
 comfortably, while a dense model of the same footprint wants 32768 or less.
-Check `./scripts/logs.sh ollama` for `offloaded N/M layers` and `kv_cache: size`
+Check `ai-logs ollama` for `offloaded N/M layers` and `kv_cache: size`
 after a load rather than estimating — a partial offload is the signal that the
 context is too big for that model on this card.
 
@@ -419,12 +413,12 @@ curl http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $KEY" \
     {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,'"$(base64 -w0 photo.jpg)"'"}}]}]}'
 ```
 
-`scripts/vision.sh` does this from a shell, printing the answer as it arrives:
+`ai-vision` does this from a shell, printing the answer as it arrives:
 
 ```bash
-./scripts/vision.sh photo.jpg                                   # a description
-./scripts/vision.sh -q "What does the sign say?" street.png
-./scripts/vision.sh -q "What changed?" before.png after.png     # several at once
+ai-vision photo.jpg                                   # a description
+ai-vision -q "What does the sign say?" street.png
+ai-vision -q "What changed?" before.png after.png     # several at once
 ```
 
 It thinks before it answers; `"reasoning_effort": "low"` (`-e low`) shortens
@@ -458,16 +452,16 @@ curl http://127.0.0.1:4000/v1/systemone -H "Authorization: Bearer $KEY" \
                            "instructions": "Does the customer ask for a refund?"}}}'
 ```
 
-`scripts/decide.sh` builds the questions from options and prints one line per
+`ai-decide` builds the questions from options and prints one line per
 answer; with `-i` it switches to clef-flash:
 
 ```bash
-./scripts/decide.sh -s "I was charged twice, please refund one." \
+ai-decide -s "I was charged twice, please refund one." \
   -c 'team=Which team?|billing=Payments and refunds|technical=Bugs|sales' \
   -n 'refund=Does the customer ask for a refund?' \
   -r 'urgency=How urgent?|Routine|Soon|Urgent'
-./scripts/decide.sh -f mail.txt -n 'Is this spam?'
-./scripts/decide.sh -i photo.jpg -n 'Is it snowing?'
+ai-decide -f mail.txt -n 'Is this spam?'
+ai-decide -i photo.jpg -n 'Is it snowing?'
 ```
 
 A `noul` answer is the probability that the statement is true; a `score` is
@@ -479,15 +473,15 @@ words.
 
 ### Measuring a change
 
-`scripts/bench.py` reports cold start, generation throughput, time to first
+`ai-bench` reports cold start, generation throughput, time to first
 token, prompt intake and the largest prompt a server accepts. It speaks plain
 `/v1/chat/completions`, so the same run works against the gateway or against a
 container started by hand with different settings:
 
 ```bash
-KEY=$(./scripts/api-key.sh cli)
-./scripts/bench.py --key "$KEY" http://127.0.0.1:4000 gpt-oss
-./scripts/bench.py -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
+KEY=$(ai-key cli)
+ai-bench --key "$KEY" http://127.0.0.1:4000 gpt-oss
+ai-bench -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
 ```
 
 To measure an upstream without the gateway in the way, run it from a container
@@ -522,20 +516,20 @@ side, `POST /v1/audio/speech` turns text into a
 WAV, `POST /v1/audio/transcriptions` turns audio into text. The same endpoints
 serve ad-hoc use from a shell and a Home Assistant voice pipeline.
 
-`scripts/tts.sh` wraps the speech side, taking its text from arguments or
+`ai-tts` wraps the speech side, taking its text from arguments or
 stdin and picking the format from the output name:
 
 ```bash
-./scripts/tts.sh -o welcome.mp3 "Dinner is ready."
-./scripts/tts.sh -o article.mp3 < article.txt
-./scripts/tts.sh -o line.flac -v af_bella "Anything you like."
-./scripts/tts.sh -l                        # models this server has
+ai-tts -o welcome.mp3 "Dinner is ready."
+ai-tts -o article.mp3 < article.txt
+ai-tts -o line.flac -v af_bella "Anything you like."
+ai-tts -l                        # models this server has
 ```
 
 mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
 has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
 the defaults; `AI_STACK_API_KEY` is sent as the bearer token, and the `cli` key
-from `api-key.sh` when it is unset. The same
+from `ai-key` when it is unset. The same
 text in the same voice gives the same bytes, so regenerating a set of files
 only changes the ones whose text changed.
 
@@ -545,7 +539,7 @@ voices — but the weights file is a zip, so the names are in it:
 ```bash
 python3 -c 'import zipfile; print(*sorted(
   n.removesuffix(".npy") for n in zipfile.ZipFile(
-  "services/localai/models/voices-v1.0.bin").namelist()))'
+  "containers/localai/models/voices-v1.0.bin").namelist()))'
 ```
 
 54 of them, prefixed by language: `a` American English, `b` British, then `e`,
@@ -553,13 +547,13 @@ python3 -c 'import zipfile; print(*sorted(
 The 28 English ones are the usable set for English text — the rest do speak it,
 with their own accent.
 
-`scripts/stt.sh` is the other direction. One file prints its transcript alone;
+`ai-stt` is the other direction. One file prints its transcript alone;
 several print a name and a tab first, so the output stays greppable:
 
 ```bash
-./scripts/stt.sh recording.mp3
-./scripts/stt.sh -g en audio/*.mp3        # -g gives the model a language hint
-./scripts/stt.sh -j clip.wav > clip.json  # full response: segments and timings
+ai-stt recording.mp3
+ai-stt -g en audio/*.mp3        # -g gives the model a language hint
+ai-stt -j clip.wav > clip.json  # full response: segments and timings
 ```
 
 The endpoints underneath, for anything the wrappers do not cover:
@@ -580,7 +574,7 @@ kokoros backend ignores it, so the wrapper has no flag for it.
 
 LocalAI ships a web UI, a ~1800-entry model store, an agent pool, an MCP server
 and an assistants API. This host wants the speech and image endpoints, so
-`services/localai/localai.env` switches the rest off. Inference is unaffected;
+`containers/localai/localai.env` switches the rest off. Inference is unaffected;
 an idle server holds tens of megabytes of RAM and no VRAM.
 
 It could serve LLMs too. It does not, because with an LLM resident one server
@@ -591,7 +585,7 @@ VRAM while it is working and the watchdog releases it afterwards.
 ### Backends are separate images, pulled on demand
 
 The core is a small Go router with no inference code; each engine is a separate
-OCI image it downloads and extracts into `services/localai/backends/`, then runs
+OCI image it downloads and extracts into `containers/localai/backends/`, then runs
 as a child process over gRPC. Only what you install is ever fetched.
 
 | Installed here | Size | Runs on |
@@ -617,7 +611,7 @@ podman exec localai /local-ai models install localai@<model>
 systemctl --user restart localai.service   # picks up models added while running
 ```
 
-A model is a small YAML in `services/localai/models/` naming a backend and a
+A model is a small YAML in `containers/localai/models/` naming a backend and a
 weights file, so one can also be written by hand.
 
 Two things to expect from the gallery: it installs OCI backends **without
@@ -633,8 +627,8 @@ a 6B model distilled to eight steps, under Apache 2.0, and renders legible text
 in the image, accents included.
 
 ```bash
-./scripts/image.sh -o cat.png "A ginger cat asleep on a knitted blanket"
-./scripts/image.sh -s 1344x768 -o banner.png < prompt.txt
+ai-image -o cat.png "A ginger cat asleep on a knitted blanket"
+ai-image -s 1344x768 -o banner.png < prompt.txt
 ```
 
 A 1024×1024 image takes about 25 seconds, including loading the model, which
@@ -660,7 +654,7 @@ The backend comes from the gallery like the speech ones:
 podman exec localai /local-ai backends install localai@stablediffusion-ggml
 ```
 
-The three weights files go in `services/localai/models/z-image-turbo/`:
+The three weights files go in `containers/localai/models/z-image-turbo/`:
 
 | File | From |
 |---|---|
@@ -668,7 +662,7 @@ The three weights files go in `services/localai/models/z-image-turbo/`:
 | `Qwen3-4B-Instruct-2507-Q8_0.gguf` | [unsloth/Qwen3-4B-Instruct-2507-GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) |
 | `ae.safetensors` | [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo), `split_files/vae/` |
 
-and `services/localai/models/z-image-turbo.yaml` ties them together:
+and `containers/localai/models/z-image-turbo.yaml` ties them together:
 
 ```yaml
 name: z-image-turbo
@@ -698,15 +692,15 @@ request is the same `POST /v1/images/generations`, with the image as base64 in
 `ref_images`, and `image.sh -i` does it from a shell:
 
 ```bash
-./scripts/image.sh -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
-./scripts/image.sh -i room.png -o room2.png "Make the sofa dark blue"
+ai-image -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
+ai-image -i room.png -o room2.png "Make the sofa dark blue"
 ```
 
 Several `-i` images combine, which moves a person or an object from one picture
 into another. The result takes the size of the first, so the scene goes first:
 
 ```bash
-./scripts/image.sh -i street.png -i man.png -o out.png \
+ai-image -i street.png -i man.png -o out.png \
   "Put the man from the second image into the first, walking on the street"
 ```
 
@@ -716,7 +710,7 @@ text encoder. The 4B variant is Apache-licensed but misspells edited text; the
 9B one is under the FLUX Non-Commercial License. It generates from a prompt
 alone as well, though `z-image-turbo` stays the default for that.
 
-The weights go in `services/localai/models/flux2-klein/`:
+The weights go in `containers/localai/models/flux2-klein/`:
 
 | File | From |
 |---|---|
@@ -724,7 +718,7 @@ The weights go in `services/localai/models/flux2-klein/`:
 | `Qwen3-8B-Q4_K_M.gguf` | [unsloth/Qwen3-8B-GGUF](https://huggingface.co/unsloth/Qwen3-8B-GGUF) |
 | `flux2-vae.safetensors` | [Comfy-Org/flux2-dev](https://huggingface.co/Comfy-Org/flux2-dev), `split_files/vae/` |
 
-and `services/localai/models/flux2-klein-9b.yaml`:
+and `containers/localai/models/flux2-klein-9b.yaml`:
 
 ```yaml
 name: flux2-klein-9b
@@ -763,66 +757,15 @@ authenticates. See [SECURITY.md](SECURITY.md).
 ## Operating it
 
 ```bash
-./scripts/status.sh              # every service: systemd state, container, ports
-./scripts/logs.sh localai        # follow one service's logs (optional tail count)
+ai-status              # every service: systemd state, container, ports
+ai-logs localai        # follow one service's logs (optional tail count)
 systemctl --user restart ollama.service
-
-git pull && ./scripts/setup.sh   # apply an image version bump (Renovate PR) + restart
-./scripts/uninstall.sh           # stop + remove, keeping models and backends
-./scripts/uninstall.sh --purge   # also empty each service's state directories
-./scripts/uninstall.sh localai   # one service only
 ```
 
-`setup.sh` enables user **lingering** and installs quadlets with
-`WantedBy=default.target`, so services start automatically at boot — no login
-needed.
-
----
-
-## Agent skills
-
-`skills/` holds skills for coding agents. Claude Code discovers skills in
-`~/.claude/skills/`, Codex in `~/.agents/skills/`, and opencode in both:
-
-```bash
-./scripts/install-skills.sh      # symlinks skills/* into both, helpers onto PATH
-```
-
-Symlinks, not copies — `git pull` is the whole update procedure.
-
-| Skill | What it does |
-|-------|--------------|
-| `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, CI runs and logs, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
-| `github` | GitHub through `github`, which runs gh in a container with its login in a podman volume, so nothing is installed and the token never reaches the agent. Read-only gh passes through; fork and push to the user's own fork are allowed, the latter only for commits carrying the GitHub noreply address. Nothing is published under the user's name: `github draft` prints a GitHub page with the PR or issue filled in, and the user reviews and submits it. |
-| `host-exec` | Answer "am I in a sandbox?" and run commands on the real host when the answer is yes. A containerised shell makes an installed program look missing and a running service look stopped; `host-exec --check` settles it instead of letting an agent guess. Reports `native` plainly on a bare machine and passes commands straight through, so it never invents a sandbox that isn't there. |
-| `scratch` | Keep installs off the host. `scratch install` / `scratch run` put packages and experiments in a throwaway podman box that mounts the current directory at `/work`; `scratch venv` covers Python-only needs; `scratch list` / `scratch rm` make cleanup possible. Deliberately not distrobox: that mounts the real `$HOME`, which is what we are protecting. |
-| `commits-and-comments` | Where each kind of prose belongs in a change, and the pass to run before pushing — including the scan that keeps a private forge's hostname, a token or a home path out of what gets published. |
-| `audit-findings` | How to work through a review or static-analyser list: confirm each finding against the code before fixing it, and prove a fix by making the test fail without it. |
-
-Call skill helpers by their full path — `~/.claude/skills/<name>/<helper>`. The
-bare name needs `~/.local/bin` on PATH, which several shells here do not have,
-and opencode's sandboxing rule refuses a bare name outside this repository.
-
-### Global rules
-
-Some instructions are about the machine rather than any one repository — "don't
-install things on the host" is as true in a scratch directory as in a checkout.
-Those live in `rules/` and are installed as a marked block in the files each
-tool reads globally:
-
-```bash
-./scripts/install-agent-rules.sh     # --dry-run to preview, --remove to undo
-```
-
-It writes `~/.claude/CLAUDE.md` (Claude Code), `~/.config/opencode/AGENTS.md`
-(opencode) and `~/.codex/AGENTS.md` (Codex), touching only the text between its
-own markers, and refuses to run inside a flatpak sandbox where the opencode path
-is redirected.
-
-A rule reaches the local model reliably; a skill's description alone does not.
-It reached for `scratch` only once the rule was in place, and it still writes
-commit messages without opening `commits-and-comments` unless the skill is
-named in the prompt.
+An image update is a Renovate PR against `files/<name>.image`; after the merge,
+`--tags ai-stack` pulls it and restarts the stack. `ai_stack_state: absent`
+stops the stack and removes its units and commands, keeping the models;
+`purged` deletes those too.
 
 ---
 
@@ -831,16 +774,13 @@ named in the prompt.
 [opencode](https://opencode.ai) is the terminal client used to point an agent
 at the models this stack serves.
 
-```bash
-./scripts/install-opencode.sh    # config + API key + a safety check
-```
-
-Two things have to hold:
+The role installs its config and an API key of its own. Two things have to
+hold:
 
 1. **The provider config** points at the gateway, `http://127.0.0.1:4000/v1`,
    through opencode's built-in OpenAI-compatible package. Tracked as
-   `opencode/opencode.json` and symlinked into your opencode config directory;
-   its `apiKey` names a file the installer writes next to the config. Each
+   `files/opencode.json` and copied into opencode's config directory; its
+   `apiKey` names a file the role writes next to the config. Each
    model declares its context limit and whether it takes images: for a model
    missing from its catalog opencode otherwise assumes 200k tokens and image
    input, and would let a conversation outgrow what ollama loaded. `model`
@@ -852,24 +792,17 @@ Two things have to hold:
 2. **An `external_directory` rule that denies `*`** must be the last word in
    `permissions`. opencode allows paths outside the project by default, so
    without it a local model can read `~/.git-credentials` and print your token
-   — see [SECURITY.md](SECURITY.md). The installer verifies this rather than
-   assuming it, and refuses to finish if it is missing.
+   — see [SECURITY.md](SECURITY.md). The role checks this before it installs
+   anything.
 
-Claude Code needs the same protection from its own side, which is a separate
-settings file and so a separate step:
-
-```bash
-./scripts/install-credential-guard.sh    # add --dry-run to preview
-```
+Claude Code needs the same protection from its own side, in its own settings:
+the [agents role](../agents/README.md)'s credential guard.
 
 Ollama's own docs require **64k+ context** for opencode. Each model carries its
 context in its own parameters — 131072 tokens for opencode's
 `gpt-oss:20b-ggml-128k`, 65536 for gemma4 (see "Where `gpt-oss:20b-ggml` comes
 from") — and `opencode.json` declares the same limit for each.
 
-Run the installer **on the host**, not inside a flatpak sandbox: there
-`$XDG_CONFIG_HOME` is redirected and the config would land where opencode never
-looks. The script detects this and stops rather than installing into the void.
 ### Finding the binary
 
 Homebrew installs `opencode` where only an *interactive* profile looks, so a
@@ -890,34 +823,11 @@ project and the `external_directory` rule never applies. `host-exec` passes the
 caller's `$PWD` along; started any other way from a sandbox, `cd` in a host
 shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
 
-## Files
-
-| File | Committed? | Notes |
-|------|-----------|-------|
-| `services/*/*.container` | ✅ | Quadlet templates (paths are placeholders). Adding one adds a service. |
-| `services/*/*.env.example` | ✅ | Templates for the per-machine `<name>.env`. |
-| `services/nginx/conf/nginx.conf` | ✅ | The front door: the key check, the refused paths, and the proxy settings the audio and streaming endpoints need. |
-| `services/nginx/keys/` | ❌ gitignored | One API key per client, written by `scripts/api-key.sh`. The whole of the stack's access control. |
-| `services/nginx/js/gateway.js` | ✅ | Builds `/v1/models` from both upstreams, the health check that covers all three services, and the eviction that gives image generation the GPU to itself. |
-| `scripts/*.sh`, `scripts/bench.py` | ✅ | setup / uninstall / status / logs / tts / stt / image / vision / decide / bench / api-key, plus install-skills / install-opencode / install-credential-guard / install-agent-rules (`--help` or `-h` on most). |
-| `skills/*/` | ✅ | Agent skills, symlinked into `~/.claude/skills/` by `install-skills.sh`. |
-| `rules/*.md` | ✅ | Machine-wide agent rules, installed globally by `install-agent-rules.sh`. |
-| `opencode/opencode.json` | ✅ | opencode provider config + the sandboxing rule. Symlinked into place by `install-opencode.sh`. |
-| `.github/workflows/ci.yml`, `.yamllint` | ✅ | Lint CI + its config. |
-| `renovate.json` | ✅ | Renovate config. The built-in `quadlet` manager finds the pinned images in `services/*/*.container`, the `dockerfile` manager a Containerfile's base image; a regex manager covers a tool version in a Containerfile `ARG` under a `# renovate:` comment. |
-| `LICENSE`, `SECURITY.md` | ✅ | MIT license, security notes. |
-| `ai-stack.code-workspace` | ✅ | Portable VS Code workspace — open it after cloning. |
-| `services/*/*.env` | ❌ gitignored | Per-machine tuning. Not secret. |
-| `services/*/{data,models,backends,configuration}/` | ❌ gitignored | Service state: models, backends, ollama's private key. Created by `setup.sh`. |
-| `work/` | ⚠️ dir only | A drop for working files — generated audio, a one-off script, a captured log. The directory is committed, its contents are not. |
-
----
-
 ## Troubleshooting
 
 - **A model never responds; `ollama ps` / `/api/ps` stays empty while you
   wait** → it's still loading, not "not working." Check
-  `./scripts/logs.sh ollama` for `load_tensors: offloaded N/N layers to GPU`
+  `ai-logs ollama` for `load_tensors: offloaded N/N layers to GPU`
   (weights are on the GPU) vs. nothing after it for a long time (stuck in the
   post-load init phase — see the GPU backend note above).
 - **`dmesg` shows `Out of memory: Killed process ... (llama-server)`** → the
@@ -931,12 +841,12 @@ shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
   of it; this is what a `-rocm` image did here when the machine was smaller.
 - **`localai.service` exits immediately with `refusing to start: API bound to
   public address`** → `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND` is missing from
-  `services/localai/localai.env`. See the binding note above.
-- **A stray file in `services/localai/models/` shows up in `/v1/models`** →
+  `containers/localai/localai.env`. See the binding note above.
+- **A stray file in `containers/localai/models/` shows up in `/v1/models`** →
   LocalAI treats that directory as its model registry, so it has no placeholder
-  file; `setup.sh` creates the directory instead.
-- **`setup.sh` warns that AI-network uses another subnet** → the network was
-  created by hand. Move it as shown under "Prerequisites".
+  file; the role creates the directory instead.
+- **AI-network has another subnet than `files/ai-network.network`** → the
+  network was created by hand. Move it as shown under "Prerequisites".
 - **Commands not found from inside a sandboxed shell** (e.g. a Flatpak'd
   editor terminal) → run `podman` / `systemctl` on the host, prefixing with
   the sandbox's host escape (e.g. `flatpak-spawn --host`).

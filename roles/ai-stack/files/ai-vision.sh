@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vision.sh — ask the vision model a question about one or more images.
+# ai-vision — ask the vision model a question about one or more images.
 #
 set -euo pipefail
 
@@ -23,7 +23,7 @@ Options:
 
 Environment:
   VISION_URL, VISION_MODEL   defaults for -u and -m
-  AI_STACK_API_KEY           bearer token; the 'cli' key from api-key.sh when
+  AI_STACK_API_KEY           bearer token; the 'cli' key from ai-key when
                              unset
 
 Examples:
@@ -71,7 +71,7 @@ command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
 if [ -z "${AI_STACK_API_KEY:-}" ]; then
-  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/api-key.sh" cli 2>/dev/null || true)
+  AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
@@ -125,7 +125,7 @@ try:
 except Exception:
     title = re.search(r"<title>(.*?)</title>", raw)
     msg = (title.group(1) if title else raw.strip()[:200]) or \
-        "no answer - is the service running? (scripts/status.sh)"
-print("vision.sh: " + msg, file=sys.stderr)
+        "no answer - is the service running? (ai-status)"
+print("ai-vision: " + msg, file=sys.stderr)
 sys.exit(1)
 '

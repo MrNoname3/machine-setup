@@ -1,9 +1,6 @@
-# Podman Quadlet unit for nginx, which authenticates the stack and is the only
-# service with a published port.
-#
-# NOTE: __SERVICE_DIR__ is a placeholder. Do NOT copy this file directly into
-# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes this
-# service's absolute path and installs the processed unit. See README.md.
+# Managed by Ansible (ai-stack role): the Quadlet unit of nginx, which
+# authenticates the stack and is its only service with a published port.
+# Edit roles/ai-stack/templates/nginx.container.j2 instead.
 
 [Unit]
 Description=nginx front door (authentication and routing for the AI stack)
@@ -14,25 +11,24 @@ After=network-online.target podman.socket ollama.service localai.service
 PartOf=ollama.service localai.service
 
 [Container]
-# Pinned so Renovate proposes updates as a PR; apply a bump with
-# `git pull && ./scripts/setup.sh`.
-Image=docker.io/library/nginx:1.31.10-alpine
+# The version is pinned in nginx.image, which pulls it.
+Image=nginx.image
 ContainerName=nginx
-# What scripts/status.sh lists. Without it a container started by hand looks
-# the same as one this repo manages.
+# What ai-status lists. Without it a container started by hand looks the
+# same as one the playbook manages.
 Label=ai-stack.service=nginx
 
-Network=AI-network
+Network=ai-network.network
 NetworkAlias=nginx.local
 # The stack's only published port. Everything behind it authenticates nobody,
 # so widening this without the TLS discussed in SECURITY.md sends the key in
 # the clear.
 PublishPort=127.0.0.1:4000:8080
 
-Volume=__SERVICE_DIR__/conf:/etc/nginx/ai:Z,ro
-Volume=__SERVICE_DIR__/js:/etc/nginx/js:Z,ro
-# One key per client, gitignored and written by scripts/api-key.sh.
-Volume=__SERVICE_DIR__/keys:/etc/nginx/keys:Z,ro
+Volume={{ containers_dir }}/nginx/conf:/etc/nginx/ai:Z,ro
+Volume={{ containers_dir }}/nginx/js:/etc/nginx/js:Z,ro
+# One key per client, written by ai-key.
+Volume={{ containers_dir }}/nginx/keys:/etc/nginx/keys:Z,ro
 
 # Our nginx.conf, not the image's: load_module has to be in the main context.
 Exec=nginx -c /etc/nginx/ai/nginx.conf -g "daemon off;"
