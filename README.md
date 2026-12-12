@@ -39,7 +39,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | `host_vars/<host>/main.yml` | a host's settings; `local.yml` beside it holds its identifiers (untracked) |
 | `group_vars/` | `all.yml` shared settings, the rest per inventory group |
 | `roles/` | one role per concern, see below |
-| `scripts/` | `apply.sh`, `check.sh` and their helpers; `awake-lock.sh`, `notify.sh`, `outside-net.sh`, `luks-header-backup.sh`; each says what it does in its header |
+| `scripts/` | `apply.sh`, `check.sh` and their helpers; `awake-lock.sh`, `notify.sh`, `outside-net.sh`, `luks-header-backup.sh`, `find-by-host-key.sh`; each says what it does in its header |
 | `bootstrap.sh` | the one-liner that prepares a fresh machine (header) |
 | `tools/` | standalone tooling, not part of the playbook, see below |
 | `containers/` | the services' state (a runner's registration, the AI models), untracked; a local repository of its own ([containers-dir](roles/containers-dir/README.md)) |
