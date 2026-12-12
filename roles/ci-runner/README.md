@@ -47,7 +47,7 @@ runner needs inside the job container to run JavaScript actions, so a plain
 ```
 
 It needs no root, so on `desktop-bazzite` add `-e ansible_become=false`. The
-forge's URL comes from the git origin in `local.yml`
+forge's URL comes from `git_forge_url` or the git origin in `local.yml`
 (`ci_runner_gitea_url` overrides it). On a host that is not registered yet the
 run asks for a registration token: Gitea → Site Administration → Actions →
 Runners → **Create new Runner**. It is used once and then dropped from
@@ -69,7 +69,7 @@ it, so the restart first waits until no job container runs.
 | `ci_runner_job_cpus` | `1.5` | `--cpus` on each job container: max CPUs per job (`1.5` = 150 %); `""` = no cap |
 | `ci_runner_job_image` | the CI job image | what `ubuntu-latest` runs |
 | `ci_runner_name` | the inventory host | the name it registers with |
-| `ci_runner_gitea_url` | from `git_origin_url` | the forge's `https://host` |
+| `ci_runner_gitea_url` | `git_forge_url`, else from `git_origin_url` | the forge's `https://host` |
 
 ### Per-machine resource limits
 

@@ -10,11 +10,12 @@ ci_runner_state: present
 # Its state: config.yaml, runner.env, data/.runner (the registration).
 ci_runner_dir: "{{ containers_dir }}/gitea-runner"
 
-# The forge the runner serves: the scheme and host of the git origin, which the
-# pre_tasks keep in local.yml. Set it in local.yml where the origin is another.
+# The forge the runner serves: git_forge_url, else the scheme and host of
+# git_origin_url (both in local.yml).
 ci_runner_gitea_url: >-
-  {{ git_origin_url | default('') | regex_replace('^(https?://[^/]+).*$', '\1')
-     if (git_origin_url | default('')) is match('https?://') else '' }}
+  {{ git_forge_url if (git_forge_url | default('')) | length > 0
+     else (git_origin_url | default('') | regex_replace('^(https?://[^/]+).*$', '\1')
+           if (git_origin_url | default('')) is match('https?://') else '') }}
 
 # The name it registers with, shown in Gitea's runner list.
 ci_runner_name: "{{ inventory_hostname }}"
