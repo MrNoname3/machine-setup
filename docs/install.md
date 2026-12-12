@@ -73,8 +73,9 @@ tablet-miix`.
 ## desktop-bazzite (Bazzite)
 
 1. **Install Bazzite (KDE)** on the NVMe system disk with the installer's
-   encryption option (unlock: step 9). Leave the HDDs and the Windows SSD
-   untouched.
+   encryption option (unlock: step 9); an installed system without it can be
+   [encrypted in place](encrypt-in-place.md). Leave the HDDs and the Windows
+   SSD untouched.
 2. **First boot** — run the bootstrap, then `./scripts/apply.sh
    desktop-bazzite -K`. The playbook stops at its manual gates (Synology Drive
    sign-in and initial sync, Brave sync, Steam sign-in). **Reboot** — the Brave
