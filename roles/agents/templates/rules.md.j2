@@ -1,0 +1,7 @@
+<!-- Do not edit here: edit roles/agents/files/rules/ in machine-setup, then apply the agents role. -->
+{% for f in query('ansible.builtin.fileglob', role_path ~ '/files/rules/*.md') | sort %}
+{% if not loop.first %}
+
+{% endif %}
+{{ lookup('ansible.builtin.file', f) }}
+{% endfor %}

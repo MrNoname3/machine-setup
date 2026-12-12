@@ -41,9 +41,9 @@ Host resolution, in order:
 
 Examples:
   gitea-api whoami
-  gitea-api repo describe MrNoname3/ai-stack "Self-hosted AI services"
-  gitea-api GET /repos/MrNoname3/ai-stack/issues
-  gitea-api POST /repos/MrNoname3/ai-stack/issues '{"title":"Bug","body":"..."}'
+  gitea-api repo describe MrNoname3/machine-setup "Machine setup playbook"
+  gitea-api GET /repos/MrNoname3/machine-setup/issues
+  gitea-api POST /repos/MrNoname3/machine-setup/issues '{"title":"Bug","body":"..."}'
 EOF
 }
 

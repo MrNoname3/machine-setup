@@ -51,6 +51,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 - drivers and firmware: `graphics`, `patched-debs`, `iwlwifi-akm-patch`
 - system upkeep: `system-updates`, `system-services`, `connectivity-check`, `hostname`, `containers`, `applied` (records the applied commit), `etckeeper` (last)
 - services: `ci-runner` (a Gitea Actions runner), `ai-stack` (local AI models behind a gateway), `containers-dir` (their state directory)
+- coding agents: `agents` (skills, global rules, credential guard)
 
 **Tools**:
 
