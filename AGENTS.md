@@ -111,7 +111,10 @@ the repository than the existing ones.
 
 ## The playbook here
 
-[docs/apply.md](docs/apply.md) gives the options per host. On
+[docs/apply.md](docs/apply.md) gives the options per host. An agent in the
+VS Code flatpak runs `scripts/check.sh` and `scripts/apply.sh` on the host
+(`flatpak-spawn --host --directory="$PWD" …`): the `.venv` is built with the
+host's Python. On
 `desktop-bazzite` bring any hand-made difference the dry run shows into the
 repository before a full run. The password dialog is
 `--become-password-file scripts/sudo-askpass.sh`, or `pkexec` for a single
