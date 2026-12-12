@@ -34,7 +34,7 @@ gwmac=$(ip neigh show "$gw" 2>/dev/null | awk '{print tolower($5); exit}')
 
 is_home=0
 for m in $HOME_GW_MACS; do
-  [ "$gwmac" = "$(echo "$m" | tr 'A-Z' 'a-z')" ] && is_home=1
+  [ "$gwmac" = "$(echo "$m" | tr '[:upper:]' '[:lower:]')" ] && is_home=1
 done
 
 active_wg=0
