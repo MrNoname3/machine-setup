@@ -11,8 +11,9 @@
 # shell templates, and the secret scan. The repository is public, so the scan
 # also fails on machine identifiers; the values that only look like one are
 # in .secret-allow, and private patterns (own domains, real MACs, ...) in the
-# untracked .secret-patterns.local. This repository's own steps render the CI
-# runner's config with and without limits, and run the iwlwifi-akm-patch tests.
+# untracked .secret-patterns.local. This repository's own steps lint the
+# Python scripts that have no .py, render the CI runner's config with and
+# without limits, and run the iwlwifi-akm-patch tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/gate.sh
@@ -21,6 +22,20 @@ cd "$(dirname "$0")/.."
 gate_toolchain
 gate_ansible
 gate_python
+
+# ruff and pyright find Python by its .py; the scripts an image's overlay tree
+# keeps under a bare name are found by their shebang instead.
+step "ruff and pyright (Python without .py)"
+mapfile -t bare_python < <(git ls-files ':(exclude)*.py' ':(exclude)*.j2' | while IFS= read -r f; do
+  if [ ! -L "$f" ] && head -n 1 -- "$f" 2>/dev/null | grep -qE '^#!.*\bpython3?\b'; then echo "$f"; fi
+done)
+"$VENV/bin/ruff" check "${bare_python[@]}"
+"$VENV/bin/pyright" "${bare_python[@]}"
+echo "OK (${#bare_python[@]} scripts)"
+
+# The rendered templates are checked outside the repository, where its
+# .shellcheckrc is not found.
+export SHELLCHECK_OPTS="--rcfile=$PWD/.shellcheckrc"
 gate_shellcheck
 gate_secret_scan
 

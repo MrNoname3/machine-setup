@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from typing import Any
+from typing import Any, override
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "iwlwifi-akm-patch.py")
@@ -66,7 +66,14 @@ class Patch(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    def setUp(self):
+    tmp: tempfile.TemporaryDirectory[str]
+    fwdir: str
+    out: str
+    switch: str
+    fw: bytes
+
+    @override
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.fwdir = os.path.join(self.tmp.name, "fw")
         self.out = os.path.join(self.tmp.name, "updates")
@@ -76,7 +83,8 @@ class Command(unittest.TestCase):
         with open(os.path.join(self.fwdir, akm.FW_NAME), "wb") as f:
             f.write(self.fw)
 
-    def tearDown(self):
+    @override
+    def tearDown(self) -> None:
         self.tmp.cleanup()
 
     def run_tool(self, command: str) -> subprocess.CompletedProcess[str]:

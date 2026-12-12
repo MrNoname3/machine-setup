@@ -6,7 +6,7 @@ import functools
 import http.server
 import os
 import sys
-from typing import TYPE_CHECKING, AnyStr, BinaryIO
+from typing import TYPE_CHECKING, AnyStr, BinaryIO, override
 
 if TYPE_CHECKING:
     from _typeshed import SupportsRead, SupportsWrite
@@ -17,11 +17,13 @@ port, www, media = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 class Handler(http.server.SimpleHTTPRequestHandler):
     left: int | None = None
 
+    @override
     def translate_path(self, path: str) -> str:
         if path.startswith("/media/"):
             return os.path.join(media, os.path.basename(path.split("?", 1)[0]))
         return super().translate_path(path)
 
+    @override
     def send_head(self) -> BinaryIO | None:
         rng, path = self.headers.get("Range", ""), self.translate_path(self.path)
         if not rng.startswith("bytes=") or "," in rng or not os.path.isfile(path):
@@ -45,6 +47,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.left = end - start + 1
         return f
 
+    @override
     def copyfile(self, source: "SupportsRead[AnyStr]", outputfile: "SupportsWrite[AnyStr]") -> None:
         if self.left is None:
             return super().copyfile(source, outputfile)
@@ -55,6 +58,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             outputfile.write(chunk)
             self.left -= len(chunk)
 
+    @override
     def log_message(self, format: str, *args: object) -> None:
         pass
 

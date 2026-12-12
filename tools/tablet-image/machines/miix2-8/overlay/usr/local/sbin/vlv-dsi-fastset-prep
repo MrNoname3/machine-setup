@@ -14,7 +14,7 @@ VALLEYVIEW = {0x0F30, 0x0F31, 0x0F32, 0x0F33}
 DPLL_A_MD = 0x18601C
 
 
-def read(path):
+def read(path: str) -> str:
     with open(path) as f:
         return f.read().strip()
 

@@ -24,3 +24,14 @@ exclude = ["work", ".venv", ".python", "**/__pycache__"]
 typeCheckingMode = "strict"
 # The roles' and tools' Python runs on the Mint hosts' python3, 3.12.
 pythonVersion = "3.12"
+# Beyond strict: the rules that catch mistakes rather than demand ceremony.
+reportUnnecessaryTypeIgnoreComment = "error"
+reportImplicitOverride = "error"
+reportPropertyTypeMismatch = "error"
+reportImportCycles = "error"
+reportCallInDefaultInitializer = "error"
+
+# scripts/lib comes from repo-template, which does not mark its overrides yet.
+[[tool.pyright.executionEnvironments]]
+root = "scripts/lib"
+reportImplicitOverride = "none"

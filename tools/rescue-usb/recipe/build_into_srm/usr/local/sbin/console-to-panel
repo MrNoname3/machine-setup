@@ -11,7 +11,7 @@ import struct
 FBIOPUT_CON2FBMAP = 0x4610
 
 
-def read(path):
+def read(path: str) -> str:
     try:
         with open(path) as f:
             return f.read().strip()
