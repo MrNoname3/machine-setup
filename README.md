@@ -19,6 +19,9 @@ only *procedures and templates*. If a secret must live here, encrypt it with
   SSD + HDD, Optimus. Runs Linux Mint (Cinnamon).
 - **desktop-phenom** — AMD Phenom X4 (AM2+, DDR2, legacy BIOS), NVIDIA GT 1030,
   8 GB RAM, one SSD. Runs Linux Mint (Cinnamon), in its Wayland session.
+- **laptop-z50** — Intel i3-4030U (Haswell), NVIDIA GeForce 840M (Maxwell), 8 GB RAM,
+  one SSD, Optimus. Runs Linux Mint (Cinnamon), installed with
+  [tools/mint-install](tools/mint-install/).
 - **desktop-bazzite** — main desktop, Bazzite (immutable, rpm-ostree). Uses a different
   package model than apt; the `base` role's apt tasks are guarded and will not run here.
 - **tablet-miix** — Lenovo Miix 2 8 (Atom Z3740, 2 GB RAM), Debian 13 with Phosh,
@@ -53,6 +56,7 @@ machine-setup/
 │   ├── gtasa-intro/             # GTA San Andreas's intro videos under Proton
 │   ├── io-latency/              # measure how a burst of writes stalls the desktop
 │   ├── mem-tune/                # measure memory latency, bandwidth, capacity
+│   ├── mint-install/            # Linux Mint on LUKS + btrfs, installed from the rescue stick
 │   ├── mmiotrace-live/          # Mint live ISO for tracing the NVIDIA 390 driver over SSH
 │   ├── patched-deb/             # Debian/Ubuntu packages rebuilt with our patches (iwd, i965)
 │   ├── rescue-usb/              # SystemRescue stick that is driven over SSH
@@ -96,11 +100,12 @@ machine-setup/
     ├── containers/      # rootless Podman
     ├── journal/         # systemd journal size cap
     ├── system-disk/     # encrypted system SSD: TRIM and dm-crypt workqueues
+    ├── iwlwifi-akm-patch/ # Intel 3160 Wi-Fi firmware that lists networks with five or more AKM suites (tools/iwlwifi-akm-patch)
     ├── connectivity-check/ # NetworkManager's connectivity check off (Bazzite)
     ├── hostname/        # static hostname (Bazzite ships none)
     ├── system-services/ # unused system services the image enables, off
     ├── zram/            # swap compressed in memory (Mint; Bazzite: its swap settings)
-    ├── disk-health/     # SMART watch, self-tests, btrfs scrub, alerts, no HDD head parking
+    ├── disk-health/     # SMART watch, self-tests, btrfs scrub and flash refresh, alerts, no HDD head parking
     ├── system-updates/  # Mint automatic upgrades (packages, Flatpaks, spices) + Timeshift snapshots; Bazzite: uupd retries
     ├── applied/         # records the applied branch + commit in /etc
     └── etckeeper/       # /etc in git (runs last)
@@ -352,6 +357,20 @@ boot, via the bootstrap + playbook.
 5. **Wayland** — after the playbook, the login screen offers *Cinnamon on
    Wayland* by default (`base_session`); Brave decodes video on the GPU only
    there.
+
+### laptop-z50 (Linux Mint Cinnamon)
+
+1. **Rescue stick** — boot the [rescue stick](tools/rescue-usb/) with the Mint
+   Cinnamon ISO on it, wired to the network.
+2. **Install** with [tools/mint-install](tools/mint-install/): host
+   `laptop-z50` and the daily user's account. The LUKS passphrase is the
+   primary unlock, **never stored anywhere**; add a generated fallback
+   passphrase to a second key slot afterwards and keep that one in KeePassXC.
+3. **First boot** — type the passphrase at the machine, then run the bootstrap
+   for `laptop-z50` over SSH and `./scripts/apply.sh laptop-z50 -K`.
+   **Reboot**: the dropbear initramfs takes effect only then.
+4. **Manual follow-ups**: import the WireGuard client configs (`wireguard`);
+   sign in to Synology Drive and Steam.
 
 ### desktop-bazzite (Bazzite)
 

@@ -11,6 +11,14 @@ disk_health_selftest_short: weekly
 disk_health_selftest_long: "*-*-15"
 disk_health_scrub: monthly
 
+# Drives whose flash loses its charge when data sits unrewritten (extended
+# regexes matched against the start of the drive's model), and when the btrfs
+# filesystems on them are rewritten whole. The drives are found at each run,
+# so one plugged in later is covered too.
+disk_health_refresh_models:
+  - KingDian
+disk_health_refresh: quarterly
+
 # Hard disks keep their heads loaded: the highest advanced power management
 # level that never unloads them (hdparm -B) and no standby timer (-S). Every
 # unload wears the load/unload ramp, which is rated for a fixed number of

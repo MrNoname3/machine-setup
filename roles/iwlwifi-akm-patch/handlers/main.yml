@@ -1,0 +1,7 @@
+---
+- name: Note that the driver has to load the firmware again
+  ansible.builtin.debug:
+    msg: >-
+      The driver loads the Wi-Fi firmware when it starts: reboot, or
+      reload it with: sudo modprobe -r iwlwifi && sudo modprobe iwlwifi
+      && sudo systemctl restart wpa_supplicant
