@@ -96,6 +96,7 @@ its secret-scan exceptions in `.secret-allow`.
 <!-- Managed by repo-template above this line; this repository's own rules follow. -->
 
 ## This repository
+<<<<<<< before updating
 
 Read only what the task needs:
 
@@ -146,3 +147,11 @@ AI-written code in nouveau.
   `XDG_DATA_HOME` too, or it overwrites the user's web-app launchers.
 - **On a GPU test** a decoded picture is compared with the frame a reference
   decoder gives, and a "striped" or "no picture" from the user stops the run.
+=======
+
+Read only what the task needs:
+
+| For | Read |
+|---|---|
+| What the repository is, its layout, the commands | [README.md](README.md) |
+>>>>>>> after updating
