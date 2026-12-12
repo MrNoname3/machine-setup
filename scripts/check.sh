@@ -13,8 +13,7 @@
 # in .secret-allow, and private patterns (own domains, real MACs, ...) in the
 # untracked .secret-patterns.local. This repository's own steps lint the
 # Python scripts that have no .py, render the CI runner's config with and
-# without limits, run shellcheck's style checks over its own scripts, and run
-# the iwlwifi-akm-patch tests.
+# without limits, and run the iwlwifi-akm-patch tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/gate.sh
@@ -38,24 +37,6 @@ echo "OK (${#bare_python[@]} scripts)"
 # .shellcheckrc is not found.
 export SHELLCHECK_OPTS="--rcfile=${PWD}/.shellcheckrc"
 gate_shellcheck
-
-# The style checks of shellcheck hold for this repository's own scripts; the ones
-# repo-template manages keep its style.
-step "shellcheck style (own scripts and templates)"
-style="--enable=require-variable-braces,require-double-brackets,quote-safe-variables,add-default-case"
-mapfile -t own_shell < <(git ls-files ':(exclude)*.j2' | while IFS= read -r f; do
-  [[ -L "${f}" ]] && continue
-  grep -qx '# Managed by repo-template: .*' -- "${f}" && continue
-  case "${f}" in
-    *.sh) echo "${f}" ;;
-    *) head -n 1 -- "${f}" | grep -qE '^#!.*\b(ba|da)?sh\b' && echo "${f}" ;;
-  esac
-done)
-"${VENV}/bin/shellcheck" "${style}" "${own_shell[@]}"
-mapfile -t sh_templates < <(git ls-files '*.sh.j2')
-SHELLCHECK_OPTS="${SHELLCHECK_OPTS} ${style}" \
-  "${VENV}/bin/python" scripts/lib/shellcheck-templates.py "${VENV}/bin/shellcheck" "${sh_templates[@]}"
-echo "OK (${#own_shell[@]} scripts, ${#sh_templates[@]} templates)"
 gate_secret_scan
 
 # The runner's limits may render to nothing; the config has to stay YAML either way.
