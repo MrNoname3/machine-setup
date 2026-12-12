@@ -1,45 +1,13 @@
-# ai-stack — notes for coding agents
+# AGENTS.md
 
-<<<<<<< before updating
-Machine-wide rules — commit discipline, no host installs — live in `rules/` and
-are installed globally by `scripts/install-agent-rules.sh`. What follows is
-specific to this repository.
-=======
 The rules for working on this repository. Reply in the language the user
 writes in; everything written into the repository is in English. The shared
 rules come first; this repository's own rules, and what to read for a task,
 follow below the line that closes them. [README.md](README.md) is the map of
 the repository.
->>>>>>> after updating
 
-## CI results live on the forge
+## Keep it publishable
 
-<<<<<<< before updating
-Nothing about a build is visible in the working tree, so never try to answer
-"did CI pass" by reading files — ask the forge the repository is pushed to.
-On Gitea, the `gitea` skill's `gitea-api` command authenticates itself and
-needs no token:
-
-```bash
-gitea-api ci        # latest run: status and conclusion
-gitea-api ci log    # the failing job's log
-gitea-api ci rerun  # re-run failed jobs (only helps a transient failure)
-```
-
-Where the bare name is not on PATH, call it at
-`~/.claude/skills/gitea/gitea-api`. On a GitHub mirror, `gh run list` and
-`gh run view --log-failed` answer the same questions.
-
-## Checks run from scripts/check.sh
-
-`./scripts/check.sh` is the gate CI runs: shellcheck over every tracked shell
-script (the skills' executables included), yamllint over the workflows and a
-secret scan, in a repo-local toolchain it builds on first use. Its shared
-steps come from repo-template; files that say "Managed by repo-template" are
-overwritten by its next update, so change them there.
-
-## A service is one file
-=======
 The repository is public: it may be
 mirrored, and history is forever. No secret, address, MAC, serial number,
 domain, user name, person's name or absolute home path goes into a commit,
@@ -57,31 +25,9 @@ neither redirected nor filtered, so the user can follow it live and the
 session can still answer; read the output when it ends. Run output is not
 saved to files. Check that the task really started; a watcher reports
 silence and stalls as well as the end.
->>>>>>> after updating
 
-`services/<name>/<name>.container` is the service definition. `setup.sh`,
-`uninstall.sh` and `status.sh` take service names, none given meaning all of
-them, and read what they need out of the quadlet — including which state
-directories to create, which come from its `Volume=` lines. (`logs.sh` follows
-one service at a time.) Adding a service means adding that one file; there are
-no per-service scripts to write.
+## A check shows the result, not that something ran
 
-<<<<<<< before updating
-Quadlets carry a `__SERVICE_DIR__` placeholder that `setup.sh` substitutes, so
-one is never copied into `~/.config/containers/systemd/` by hand.
-
-## Working files go in work/
-
-An agent's own temp directory is not on the host's filesystem, so a path
-reported from there is one the user cannot open. Generated audio, a one-off
-script, a captured log belong in `work/`: the directory is committed, its
-contents are gitignored.
-
-## English
-
-Everything here is written in English, comments included, whatever language
-the conversation is held in.
-=======
 A change passes on the outcome it is for, compared with a known-good
 reference: a file against its expected contents, a service against an
 answer it gives. That a command exited 0 does not show it worked; what the
@@ -140,4 +86,40 @@ Read only what the task needs:
 | For | Read |
 |---|---|
 | What the repository is, its layout, the commands | [README.md](README.md) |
->>>>>>> after updating
+
+Machine-wide agent rules (commit discipline, no host installs) live in
+`rules/` and are installed globally by `scripts/install-agent-rules.sh`.
+
+## CI results live on the forge
+
+Nothing about a build is visible in the working tree, so never try to answer
+"did CI pass" by reading files — ask the forge the repository is pushed to.
+On Gitea, the `gitea` skill's `gitea-api` command authenticates itself and
+needs no token:
+
+```bash
+gitea-api ci        # latest run: status and conclusion
+gitea-api ci log    # the failing job's log
+gitea-api ci rerun  # re-run failed jobs (only helps a transient failure)
+```
+
+Where the bare name is not on PATH, call it at
+`~/.claude/skills/gitea/gitea-api`. On a GitHub mirror, `gh run list` and
+`gh run view --log-failed` answer the same questions.
+
+## Checks run from scripts/check.sh
+
+Besides the template's steps, shellcheck covers the skills' executables too,
+and yamllint checks the workflows.
+
+## A service is one file
+
+`services/<name>/<name>.container` is the service definition. `setup.sh`,
+`uninstall.sh` and `status.sh` take service names, none given meaning all of
+them, and read what they need out of the quadlet — including which state
+directories to create, which come from its `Volume=` lines. (`logs.sh` follows
+one service at a time.) Adding a service means adding that one file; there are
+no per-service scripts to write.
+
+Quadlets carry a `__SERVICE_DIR__` placeholder that `setup.sh` substitutes, so
+one is never copied into `~/.config/containers/systemd/` by hand.
