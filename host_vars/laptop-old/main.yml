@@ -27,6 +27,7 @@ roles_enabled:
   - storage
   - wireguard
   - containers
+  - ci-runner      # a Gitea Actions runner (the role's default limits)
   - journal        # cap the systemd journal and core dumps
   - zram           # swap compressed in memory, before the disk swap
   - system-disk    # dm-crypt options of the system SSD

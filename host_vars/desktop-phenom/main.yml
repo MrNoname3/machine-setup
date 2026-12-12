@@ -25,6 +25,7 @@ roles_enabled:
   - firewall
   - wireguard
   - containers
+  - ci-runner      # a Gitea Actions runner (limits below)
   - journal        # cap the systemd journal and core dumps
   - zram           # swap compressed in memory, before the disk swap
   - system-disk    # dm-crypt options of the system SSD (below)
@@ -292,3 +293,8 @@ system_disk_luks_options:
 # --- Machine-local values (see local.yml) ---
 # ssh_port                      hardened SSH port
 # wg_home_gateway_macs          trusted home default-gateway MAC(s)
+
+# The Gitea Actions runner's limits, sized for 4 cores and 8 GB (see
+# roles/ci-runner/README.md).
+ci_runner_job_memory: 1536m
+ci_runner_job_cpus: "1"
