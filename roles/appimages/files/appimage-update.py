@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+from typing import Any
 
 GEARLEVER = [
     "flatpak", "run", "--nosocket=wayland", "--nosocket=x11",
@@ -13,19 +14,19 @@ GEARLEVER = [
 ]
 
 
-def gearlever(*args):
+def gearlever(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(GEARLEVER + list(args), capture_output=True, text=True)
 
 
-def last_line(result):
+def last_line(result: subprocess.CompletedProcess[str]) -> str:
     lines = (result.stdout + result.stderr).strip().splitlines()
     return lines[-1].strip() if lines else f"exit status {result.returncode}"
 
 
-def version(app):
+def version(app: dict[str, Any]) -> str:
     """The version the AppImage reports, else the date of its file."""
     if app.get("current_version"):
-        return app["current_version"]
+        return str(app["current_version"])
     try:
         return time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(app["path"])))
     except OSError:
@@ -45,9 +46,10 @@ listing = gearlever("--list-updates", "--json")
 if listing.returncode != 0:
     print(f"Could not check for updates: {last_line(listing)}")
     sys.exit(1)
-updates = json.loads(listing.stdout)["updates"]
+updates: list[dict[str, Any]] = json.loads(listing.stdout)["updates"]
 
-done, failed = [], False
+done: list[tuple[dict[str, Any], str]] = []
+failed = False
 for app in updates:
     before = version(app)
     if app.get("running"):
@@ -61,7 +63,7 @@ for app in updates:
     done.append((app, before))
 
 if done:
-    installed = {
+    installed: dict[str, dict[str, Any]] = {
         a["path"]: a for a in json.loads(gearlever("--list-installed", "--json").stdout)["installed"]
     }
     for app, before in done:

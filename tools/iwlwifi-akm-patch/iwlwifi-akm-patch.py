@@ -13,6 +13,7 @@ the driver picks a change up when it next loads. Exit status: 0 done / current,
 1 not current (status) or the patch does not fit this firmware.
 """
 import argparse
+import contextlib
 import glob
 import hashlib
 import lzma
@@ -23,9 +24,10 @@ import subprocess
 import sys
 import syslog
 import tempfile
+from collections.abc import Callable, Iterator
 
 FW_API = 17
-FW_NAME = "iwlwifi-3160-%d.ucode" % FW_API
+FW_NAME = f"iwlwifi-3160-{FW_API}.ucode"
 FW_DIR = "/usr/lib/firmware"
 OUT_DIR = "/lib/firmware/updates"
 SWITCH_OFF = "/etc/iwlwifi-akm-patch.off"
@@ -57,19 +59,22 @@ class NoFit(Exception):
     """The firmware is not one the patch fits."""
 
 
-def read_stock(fwdir):
-    for suffix, opener in (("", open), (".xz", lzma.open)):
-        path = os.path.join(fwdir, FW_NAME + suffix)
-        if os.path.exists(path):
-            with opener(path, "rb") as f:
-                return f.read()
+def read_stock(fwdir: str) -> bytes:
+    path = os.path.join(fwdir, FW_NAME)
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            return f.read()
+    path = os.path.join(fwdir, FW_NAME + ".xz")
+    if os.path.exists(path):
+        with lzma.open(path, "rb") as f:
+            return f.read()
     path = os.path.join(fwdir, FW_NAME + ".zst")
     if os.path.exists(path):
         return subprocess.run(["zstd", "-dc", path], check=True, capture_output=True).stdout
-    raise NoFit("no %s in %s" % (FW_NAME, fwdir))
+    raise NoFit(f"no {FW_NAME} in {fwdir}")
 
 
-def sections(fw):
+def sections(fw: bytes) -> Iterator[tuple[int, int, int, int]]:
     """(type, destination, payload offset, payload length) of every section TLV."""
     if len(fw) < HEADER or struct.unpack_from("<I", fw, 4)[0] != MAGIC:
         raise NoFit("not an iwlwifi firmware file")
@@ -81,9 +86,9 @@ def sections(fw):
         off += 8 + ((length + 3) & ~3)
 
 
-def patch(fw):
+def patch(fw: bytes) -> bytes:
     """The firmware with the AKM-count guard moved, or NoFit."""
-    sites = []
+    sites: list[int] = []
     for _, dest, start, length in sections(fw):
         if dest != 0:
             continue
@@ -97,14 +102,14 @@ def patch(fw):
             raise NoFit("the handler's success exit is not where the patch expects it")
         sites.append(start + at + GUARD)
     if len(sites) != 1:
-        raise NoFit("found the RSN handler %d times, expected once" % len(sites))
+        raise NoFit(f"found the RSN handler {len(sites)} times, expected once")
     out = bytearray(fw)
     assert out[sites[0]:sites[0] + 4] == OLD
     out[sites[0]:sites[0] + 4] = NEW
     return bytes(out)
 
 
-def driver_check(fwdir, driver_max):
+def driver_check(fwdir: str, driver_max: int | None) -> None:
     """The 3160 firmware the driver loads must be the patched one: it takes the
     newest API it supports that a file exists for."""
     if driver_max is None:
@@ -118,10 +123,10 @@ def driver_check(fwdir, driver_max):
              for n in re.findall(r"3160-(\d+)\.ucode", p)]
     loaded = max((n for n in found if driver_max is None or n <= driver_max), default=None)
     if loaded != FW_API:
-        raise NoFit("the driver would load firmware API %s, not %d" % (loaded, FW_API))
+        raise NoFit(f"the driver would load firmware API {loaded}, not {FW_API}")
 
 
-def alert(message):
+def alert(message: str) -> None:
     """Journal and, best effort, every graphical session."""
     syslog.openlog("iwlwifi-akm-patch")
     syslog.syslog(syslog.LOG_ERR, message)
@@ -144,14 +149,14 @@ def alert(message):
             if kind in ("x11", "wayland"):
                 subprocess.run(["runuser", "-u", user, "--", "notify-send", "-u", "critical",
                                 "-i", "network-wireless", "Wi-Fi firmware patch", message],
-                               env={"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/%s/bus" % uid,
+                               env={"DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus",
                                     "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"},
                                capture_output=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             pass
 
 
-def installed(out_dir):
+def installed(out_dir: str) -> bytes | None:
     path = os.path.join(out_dir, FW_NAME)
     try:
         with open(path, "rb") as f:
@@ -160,11 +165,11 @@ def installed(out_dir):
         return None
 
 
-def switched_off(args):
+def switched_off(args: argparse.Namespace) -> bool:
     return os.path.exists(args.switch)
 
 
-def remove(args):
+def remove(args: argparse.Namespace) -> bool:
     try:
         os.unlink(os.path.join(args.out, FW_NAME))
         return True
@@ -172,7 +177,7 @@ def remove(args):
         return False
 
 
-def build(args):
+def build(args: argparse.Namespace) -> tuple[bytes, bytes]:
     stock = read_stock(args.fwdir)
     driver_check(args.fwdir, args.driver_max)
     patched = patch(stock)
@@ -180,15 +185,15 @@ def build(args):
     return stock, patched
 
 
-def cmd_apply(args):
+def cmd_apply(args: argparse.Namespace) -> int:
     if switched_off(args):
         print("switched off, packaged firmware" + (" (patched file removed)" if remove(args) else ""))
         return 0
     try:
         stock, patched = build(args)
     except (NoFit, subprocess.CalledProcessError, OSError) as err:
-        alert("the Wi-Fi firmware patch does not fit the installed firmware (%s); "
-              "an earlier patched file stays in %s" % (err, args.out))
+        alert(f"the Wi-Fi firmware patch does not fit the installed firmware ({err}); "
+              f"an earlier patched file stays in {args.out}")
         return 1
     if installed(args.out) == patched:
         if not args.quiet:
@@ -211,7 +216,7 @@ def cmd_apply(args):
     return 0
 
 
-def cmd_status(args):
+def cmd_status(args: argparse.Namespace) -> int:
     if switched_off(args):
         if installed(args.out) is None:
             print("switched off, packaged firmware")
@@ -221,7 +226,7 @@ def cmd_status(args):
     try:
         _, patched = build(args)
     except (NoFit, subprocess.CalledProcessError, OSError) as err:
-        print("does not fit: %s" % err)
+        print(f"does not fit: {err}")
         return 1
     if installed(args.out) == patched:
         print("current")
@@ -230,22 +235,20 @@ def cmd_status(args):
     return 1
 
 
-def cmd_off(args):
+def cmd_off(args: argparse.Namespace) -> int:
     with open(args.switch, "w") as f:
         f.write("The Wi-Fi firmware patch is off; run iwlwifi-akm-patch on to switch it on.\n")
     return cmd_apply(args)
 
 
-def cmd_on(args):
-    try:
+def cmd_on(args: argparse.Namespace) -> int:
+    with contextlib.suppress(FileNotFoundError):
         os.unlink(args.switch)
-    except FileNotFoundError:
-        pass
     return cmd_apply(args)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("command", choices=("apply", "status", "off", "on"))
     parser.add_argument("--fwdir", default=FW_DIR, help="where the packaged firmware is")
     parser.add_argument("--out", default=OUT_DIR, help="where the patched firmware goes")
@@ -253,7 +256,10 @@ def main():
     parser.add_argument("--driver-max", type=int, help="the newest 3160 API the driver supports (default: ask modinfo)")
     parser.add_argument("--quiet", action="store_true", help="say nothing when there is nothing to do")
     args = parser.parse_args()
-    return {"apply": cmd_apply, "status": cmd_status, "off": cmd_off, "on": cmd_on}[args.command](args)
+    commands: dict[str, Callable[[argparse.Namespace], int]] = {
+        "apply": cmd_apply, "status": cmd_status, "off": cmd_off, "on": cmd_on,
+    }
+    return commands[args.command](args)
 
 
 if __name__ == "__main__":

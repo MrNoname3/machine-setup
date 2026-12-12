@@ -13,13 +13,13 @@ source = sys.argv[1]
 ppa = sys.argv[2] if len(sys.argv) > 2 else None
 
 
-def run(*args):
+def run(*args: str) -> str:
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
 run("apt-get", "update", "-q")
 
-packages = []
+packages: list[str] = []
 for line in run("dpkg-query", "-W", "-f=${db:Status-Abbrev}|${binary:Package}|${source:Package}\n").splitlines():
     status, package, package_source = line.split("|")
     if status[1] == "i" and package_source == source:
@@ -27,7 +27,7 @@ for line in run("dpkg-query", "-W", "-f=${db:Status-Abbrev}|${binary:Package}|${
 
 run("apt-mark", "unhold", *packages)
 
-wanted = []
+wanted: list[str] = []
 for package in packages:
     lines = [line for line in run("apt-cache", "madison", package).splitlines()
              if not ppa or ppa not in line]

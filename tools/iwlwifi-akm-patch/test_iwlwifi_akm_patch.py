@@ -11,15 +11,19 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "iwlwifi-akm-patch.py")
 loader = importlib.machinery.SourceFileLoader("akm", TOOL)
-akm = importlib.util.module_from_spec(importlib.util.spec_from_loader("akm", loader))
-loader.exec_module(akm)
+spec = importlib.util.spec_from_loader("akm", loader)
+assert spec is not None
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+akm: Any = module
 
 
-def firmware(code):
+def firmware(code: bytes) -> bytes:
     """A TLV container with one unrelated TLV and the runtime section `code`."""
     head = bytes(4) + struct.pack("<I", akm.MAGIC) + bytes(80)
     other = struct.pack("<II", 1, 4) + bytes(4)
@@ -28,7 +32,9 @@ def firmware(code):
     return head + other + struct.pack("<II", akm.SEC_RT, 4 + len(code)) + section
 
 
-def handler(gap=0x32 - len(akm.ANCHOR)):
+def handler(gap: int | None = None) -> bytes:
+    if gap is None:
+        gap = 0x32 - len(akm.ANCHOR)
     return bytes(100) + akm.ANCHOR + bytes(gap) + akm.TAIL + bytes(50)
 
 
@@ -73,13 +79,13 @@ class Command(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_tool(self, command):
+    def run_tool(self, command: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-I", TOOL, command, "--fwdir", self.fwdir, "--out", self.out,
              "--switch", self.switch, "--driver-max", "17"],
             capture_output=True, text=True)
 
-    def installed(self):
+    def installed(self) -> bytes | None:
         path = os.path.join(self.out, akm.FW_NAME)
         if not os.path.exists(path):
             return None

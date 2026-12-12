@@ -12,18 +12,18 @@ import sys
 package, version, prefix = sys.argv[1:]
 
 
-def run(*args):
+def run(*args: str) -> str:
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-descriptions = set()
+descriptions: set[str] = set()
 for line in run("apt-cache", "madison", package).splitlines():
     fields = [f.strip() for f in line.split("|")]
     if fields[1] == version:
         descriptions.add(fields[2])
 
 # (sources file, repository URI, suite, component) of each matching index
-targets = set()
+targets: set[tuple[str, str, str, str]] = set()
 fmt = "$(DESCRIPTION)\t$(SOURCESENTRY)\t$(REPO_URI)\t$(RELEASE)\t$(COMPONENT)"
 for line in run("apt-get", "indextargets", "--format", fmt, "Created-By: Packages").splitlines():
     description, entry, uri, suite, component = line.split("\t")
@@ -33,7 +33,8 @@ if not targets:
     sys.exit(f"deb-src-entries: no archive carries {package} {version}")
 
 one_line = re.compile(r"\s*deb\s+(\[[^\]]*\]\s+)?(\S+)\s+(\S+)")
-lists, stanzas = [], []
+lists: list[str] = []
+stanzas: list[str] = []
 for path, uri, suite, component in sorted(targets):
     with open(path) as f:
         text = f.read()
@@ -45,19 +46,21 @@ for path, uri, suite, component in sorted(targets):
                 break
         continue
     for stanza in re.split(r"\n\s*\n", text):
-        fields, name = {}, None
+        stanza_fields: dict[str, str] = {}
+        name: str | None = None
         for line in stanza.splitlines():
             if line.startswith("#"):
                 continue
             if line[:1] in (" ", "\t") and name:
-                fields[name] += "\n" + line
+                stanza_fields[name] += "\n" + line
             elif ":" in line:
-                name, value = line.split(":", 1)
-                fields[name] = value.strip()
-        if uri in [u.rstrip("/") for u in fields.get("URIs", "").split()] \
-                and suite in fields.get("Suites", "").split():
-            fields.update({"Types": "deb-src", "URIs": uri, "Suites": suite, "Components": component})
-            stanzas.append("\n".join(f"{k}: {v}" for k, v in fields.items()))
+                key, value = line.split(":", 1)
+                stanza_fields[key] = value.strip()
+                name = key
+        if uri in [u.rstrip("/") for u in stanza_fields.get("URIs", "").split()] \
+                and suite in stanza_fields.get("Suites", "").split():
+            stanza_fields.update({"Types": "deb-src", "URIs": uri, "Suites": suite, "Components": component})
+            stanzas.append("\n".join(f"{k}: {v}" for k, v in stanza_fields.items()))
             break
 
 for suffix, entries, separator in ((".list", lists, "\n"), (".sources", stanzas, "\n\n")):
