@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from typing import override
 
 import jinja2
 
@@ -24,12 +25,15 @@ import jinja2
 class Placeholder(jinja2.ChainableUndefined):
     """Any variable: reads as 1 (a word and a number), is true, and holds one item to loop over."""
 
+    @override
     def __str__(self) -> str:
         return "1"
 
+    @override
     def __bool__(self) -> bool:
         return True
 
+    @override
     def __iter__(self) -> Iterator[jinja2.Undefined]:
         yield Placeholder()
 

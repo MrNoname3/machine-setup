@@ -11,36 +11,36 @@ step() { printf '\n=== %s ===\n' "$1"; }
 gate_toolchain() {
   step "toolchain"
   ./scripts/ensure-venv.sh
-  export ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections"
+  export ANSIBLE_COLLECTIONS_PATH="${PWD}/.ansible/collections"
   # The interpreter .venv is built on: the OS Python or uv's download in .python/.
-  "$VENV/bin/python" -c 'import os, sys
+  "${VENV}/bin/python" -c 'import os, sys
 base = os.path.realpath(sys._base_executable)
 print("Python", sys.version.split()[0], "from",
       os.path.relpath(base) if base.startswith(os.getcwd() + os.sep) else base)'
-  "$VENV/bin/ansible-lint" --version
-  "$VENV/bin/shellcheck" --version | sed -n 2p
-  if [ -x "$VENV/bin/ruff" ]; then "$VENV/bin/ruff" --version; fi
-  if [ -x "$VENV/bin/pyright" ]; then "$VENV/bin/pyright" --version; fi
+  "${VENV}/bin/ansible-lint" --version
+  "${VENV}/bin/shellcheck" --version | sed -n 2p
+  if [[ -x "${VENV}/bin/ruff" ]]; then "${VENV}/bin/ruff" --version; fi
+  if [[ -x "${VENV}/bin/pyright" ]]; then "${VENV}/bin/pyright" --version; fi
 }
 
 # The playbook's syntax, then ansible-lint (see .ansible-lint).
 gate_ansible() {
   step "ansible syntax check"
-  "$VENV/bin/ansible-playbook" --syntax-check -i inventory.ini site.yml
+  "${VENV}/bin/ansible-playbook" --syntax-check -i inventory.ini site.yml
   step "ansible-lint"
-  "$VENV/bin/ansible-lint"
+  "${VENV}/bin/ansible-lint"
 }
 
 # The Python tools the toolchain has (see pyproject.toml for their settings):
 # ruff's lint where ruff is pinned, pyright's type check where pyright is.
 gate_python() {
-  if [ -x "$VENV/bin/ruff" ]; then
+  if [[ -x "${VENV}/bin/ruff" ]]; then
     step "ruff"
-    "$VENV/bin/ruff" check .
+    "${VENV}/bin/ruff" check .
   fi
-  if [ -x "$VENV/bin/pyright" ]; then
+  if [[ -x "${VENV}/bin/pyright" ]]; then
     step "pyright"
-    "$VENV/bin/pyright"
+    "${VENV}/bin/pyright"
   fi
 }
 
@@ -51,18 +51,18 @@ gate_shellcheck() {
   step "shellcheck"
   local shell_scripts
   mapfile -t shell_scripts < <(git ls-files ':(exclude)*.j2' ':(exclude)*.jinja' | while IFS= read -r f; do
-    case "$f" in
-      *.sh) echo "$f" ;;
-      *) head -n 1 -- "$f" 2>/dev/null | grep -qE '^#!.*\b(ba|da)?sh\b' && echo "$f" ;;
+    case "${f}" in
+      *.sh) echo "${f}" ;;
+      *) head -n 1 -- "${f}" 2>/dev/null | grep -qE '^#!.*\b(ba|da)?sh\b' && echo "${f}" ;;
     esac
   done)
-  "$VENV/bin/shellcheck" "${shell_scripts[@]}"
+  "${VENV}/bin/shellcheck" "${shell_scripts[@]}"
   echo "OK (${#shell_scripts[@]} scripts)"
   step "shellcheck (rendered templates)"
   local sh_templates
   mapfile -t sh_templates < <(git ls-files '*.sh.j2')
-  if [ "${#sh_templates[@]}" -gt 0 ]; then
-    "$VENV/bin/python" scripts/lib/shellcheck-templates.py "$VENV/bin/shellcheck" "${sh_templates[@]}"
+  if [[ "${#sh_templates[@]}" -gt 0 ]]; then
+    "${VENV}/bin/python" scripts/lib/shellcheck-templates.py "${VENV}/bin/shellcheck" "${sh_templates[@]}"
   else
     echo "OK (0 templates)"
   fi
@@ -78,24 +78,24 @@ SECRET_SCAN_FAIL=0
 
 scan() { # scan <label> <pattern-ERE> [allowlist-ERE]
   local label="$1" pattern="$2" allow="${3:-}" hits
-  hits="$(git grep -nEI -e "$pattern" -- \
+  hits="$(git grep -nEI -e "${pattern}" -- \
     ':(exclude)scripts/lib/gate.sh' ':(exclude)scripts/check.sh' ':(exclude).secret-allow' || true)"
-  if [ -f .secret-allow ]; then
+  if [[ -f .secret-allow ]]; then
     local extra
     extra="$(grep -vE '^[[:space:]]*(#|$)' .secret-allow | paste -sd '|' || true)"
-    allow="${allow:+$allow${extra:+|}}$extra"
+    allow="${allow:+${allow}${extra:+|}}${extra}"
   fi
-  if [ -n "$allow" ] && [ -n "$hits" ]; then
-    hits="$(printf '%s\n' "$hits" | "$VENV/bin/python" -c '
+  if [[ -n "${allow}" ]] && [[ -n "${hits}" ]]; then
+    hits="$(printf '%s\n' "${hits}" | "${VENV}/bin/python" -c '
 import re, sys
 pattern, allow = re.compile(sys.argv[1]), re.compile(sys.argv[2])
 for line in sys.stdin:
     if pattern.search(allow.sub("", line.rstrip("\n"))):
-        print(line, end="")' "$pattern" "$allow")"
+        print(line, end="")' "${pattern}" "${allow}")"
   fi
-  if [ -n "$hits" ]; then
-    printf '%s\n' "$hits"
-    echo "FAIL: possible secret in tracked files ($label)"
+  if [[ -n "${hits}" ]]; then
+    printf '%s\n' "${hits}"
+    echo "FAIL: possible secret in tracked files (${label})"
     SECRET_SCAN_FAIL=1
   fi
 }
@@ -119,17 +119,17 @@ secret_scan_begin() {
   scan "UUID" '\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'
   # A home directory names its user; Homebrew's is a fixed install location.
   scan "home directory path" '(/home|/Users)/[a-z][a-z0-9_-]*/' '/home/linuxbrew/'
-  if [ -f .secret-patterns.local ]; then
+  if [[ -f .secret-patterns.local ]]; then
     local p
     while IFS= read -r p; do
-      case "$p" in ''|'#'*) continue ;; esac
-      scan "local pattern" "$p"
+      case "${p}" in ''|'#'*) continue ;; *) ;; esac
+      scan "local pattern" "${p}"
     done < .secret-patterns.local
   fi
 }
 
 secret_scan_end() {
-  if [ "$SECRET_SCAN_FAIL" -ne 0 ]; then
+  if [[ "${SECRET_SCAN_FAIL}" -ne 0 ]]; then
     echo
     echo "Secret scan failed. False positive? Add an extended regex for it to .secret-allow."
     exit 1
@@ -146,7 +146,7 @@ gate_secret_scan() {
 # line that closes them; the repository's own rules follow it.
 gate_agents() {
   step "AGENTS.md shared rules"
-  "$VENV/bin/python" - <<'PY'
+  "${VENV}/bin/python" - <<'PY'
 import hashlib
 import sys
 
@@ -167,8 +167,8 @@ gate_done() {
   step "merge conflict markers"
   local markers
   markers="$(git grep -nE -e '^(<<<<<<<|>>>>>>>) ' -- ':(exclude)scripts/lib/gate.sh' || true)"
-  if [ -n "$markers" ]; then
-    printf '%s\n' "$markers"
+  if [[ -n "${markers}" ]]; then
+    printf '%s\n' "${markers}"
     echo "FAIL: unresolved merge conflict in tracked files"
     exit 1
   fi
