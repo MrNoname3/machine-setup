@@ -3,7 +3,7 @@ name: Job image
 # Builds tools/ci-job-image, the image the runners' ubuntu-latest label runs
 # (ci_runner_job_image, roles/ci-runner), and from main pushes it to ghcr.io: as
 # ghcr.io/<owner>/act-ubuntu:26.04, which the runners re-pull before every job,
-# and as :26.04-<run number>, which stays put for going back to. The monthly run
+# and as :26.04-<date>-<run number>, which stays put for going back to. The monthly run
 # picks up Ubuntu's package updates, which change no line here.
 #
 # GitHub's run alone: its job token can push to ghcr.io, a registry every runner
@@ -42,11 +42,14 @@ jobs:
         run: |
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           image=ghcr.io/$owner/act-ubuntu
+          # The date keeps a rollback tag unique: run numbers start again in a new
+          # repository, and the plain :26.04-<n> tags of an earlier one stay.
+          keep=26.04-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER
           # created: this build's time, where the image would carry the base image's.
           buildah --storage-driver vfs build --isolation chroot -f tools/ci-job-image/Containerfile \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -t "$image:26.04" -t "$image:26.04-$GITHUB_RUN_NUMBER" tools/ci-job-image
+            -t "$image:26.04" -t "$image:$keep" tools/ci-job-image
           # Every runner's next job pulls :26.04, so it has to run what a job needs.
           # --pull=never: some buildah versions pull by default when the registry's
           # :26.04 differs, which would replace this build with the published one.
@@ -61,6 +64,6 @@ jobs:
             exit 0
           fi
           echo "$TOKEN" | buildah login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
-          buildah --storage-driver vfs push "$image:26.04-$GITHUB_RUN_NUMBER"
+          buildah --storage-driver vfs push "$image:$keep"
           buildah --storage-driver vfs push "$image:26.04"
-          echo "Pushed $image:26.04 and $image:26.04-$GITHUB_RUN_NUMBER"
+          echo "Pushed $image:26.04 and $image:$keep"

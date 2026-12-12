@@ -26,7 +26,7 @@ ci_runner_name: "{{ inventory_hostname }}"
 ci_runner_registration_token: ""
 
 # The image the ubuntu-latest label runs: tools/ci-job-image, which the GitHub
-# mirror builds and pushes. To go back, point it at a :26.04-<run number> tag.
+# mirror builds and pushes. To go back, point it at a :26.04-<date>-<run number> tag.
 ci_runner_job_image: ghcr.io/mrnoname3/act-ubuntu:26.04
 
 # Per-machine limits, sized from measured jobs (README.md): jobs at once, and

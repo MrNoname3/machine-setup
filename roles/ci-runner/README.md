@@ -171,7 +171,8 @@ hold the layers they share once.
 `.github/workflows/ci-job-image.yml` builds it on the GitHub mirror, whose job
 token can push to ghcr.io and whose runners do the work. A branch only builds
 it; `main` also pushes it as `ghcr.io/<owner>/act-ubuntu:26.04`, and as
-`:26.04-<run number>` for going back to. It runs when the recipe changes, and
+`:26.04-<date>-<run number>` for going back to (the older `:26.04-<n>` tags
+come from the runner's former repository). It runs when the recipe changes, and
 on the 2nd of every month for Ubuntu's package updates; Renovate updates the
 recipe's base images on the 1st. Before it pushes, the build runs node, git,
 `lsb_release`, zstd and a venv of each Python in the new image.
@@ -182,11 +183,11 @@ settings, *Manage Actions access*).
 
 With `force_pull`, every job re-pulls `:26.04`, so a new push reaches the next
 job by itself. To go back, point `ci_runner_job_image` at an older
-`:26.04-<run number>`.
+`:26.04-<date>-<run number>`.
 
 An image carrying the label `gitea-act-runner.job-image=true` is kept to its
 newest copy: `gitea-runner-cleanup` removes the older untagged images of the
-same repository. A tagged one stays, so an older `:26.04-<run number>` gone
+same repository. A tagged one stays, so an older `:26.04-<date>-<run number>` gone
 back to is kept until the containers role's image tidy replaces it, or you
 remove it with `podman rmi`. The job image carries the label, and an image a
 workflow builds `FROM` it inherits it: such an image is pulled by digest, so a
