@@ -1,6 +1,6 @@
 # wireguard role — location-aware auto-VPN
 
-NetworkManager-native WireGuard (NM 1.46 + the in-kernel module — **no extra
+NetworkManager-native WireGuard (the in-kernel module — **no extra
 packages**). An NM dispatcher script brings the tunnel **up when away** from the
 home network and **down at home**, decided by the **default gateway's MAC**.
 
@@ -18,7 +18,7 @@ sticks until you go home (where everything is dropped).
 ## One-time setup (the configs are secrets — never committed)
 
 1. Generate the two client configs on the home WG server (a full-tunnel and a
-   split-tunnel peer for this laptop).
+   split-tunnel peer for this machine).
 2. Import them with **exactly these names** (the connection name comes from the
    file name):
 

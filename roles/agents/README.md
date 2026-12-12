@@ -12,54 +12,53 @@ models only.
 
 ## Skills
 
-`files/skills/` holds the skills. Claude Code discovers skills in
-`~/.claude/skills/`, Codex in `~/.agents/skills/`, and opencode in both; the
-role links every directory with a `SKILL.md` into both, and the commands in
-`agents_skill_commands` ([vars/main.yml](vars/main.yml)) into `~/.local/bin`.
-The links point into the main checkout, so an edit there reaches the agents at
-once and `git pull` is the whole update.
+`files/skills/<name>/SKILL.md` is each skill, and says what it does. Claude
+Code discovers skills in `~/.claude/skills/`, Codex in `~/.agents/skills/`,
+opencode in both; the role links every skill directory into both, and the
+commands in `agents_skill_commands` ([vars/main.yml](vars/main.yml)) into
+`~/.local/bin`. The links point into the main checkout, so an edit there
+reaches the agents at once and `git pull` is the whole update.
 
-| Skill | What it does |
-|-------|--------------|
-| `gitea` | Manage the Gitea instance (repos, descriptions, PRs, issues, CI runs and logs, raw API) through `gitea-api`, a wrapper that reads the token from git's credential helper, passes it to curl over stdin so it never appears in `ps`, and scrubs it from all output. The agent never sees the credential. |
-| `github` | GitHub through `github`, which runs gh in a container with its login in a podman volume, so nothing is installed and the token never reaches the agent. Read-only gh passes through; fork and push to the user's own fork are allowed, the latter only for commits carrying the GitHub noreply address. Nothing is published under the user's name: `github draft` prints a GitHub page with the PR or issue filled in, and the user reviews and submits it. |
-| `host-exec` | Answer "am I in a sandbox?" and run commands on the real host when the answer is yes. A containerised shell makes an installed program look missing and a running service look stopped; `host-exec --check` settles it instead of letting an agent guess. Reports `native` plainly on a bare machine and passes commands straight through, so it never invents a sandbox that isn't there. |
-| `scratch` | Keep installs off the host. `scratch install` / `scratch run` put packages and experiments in a throwaway podman box that mounts the current directory at `/work`; `scratch venv` covers Python-only needs; `scratch list` / `scratch rm` make cleanup possible. Deliberately not distrobox: that mounts the real `$HOME`, which is what we are protecting. |
-| `commits-and-comments` | Where each kind of prose belongs in a change, and the pass to run before pushing — including the scan that keeps a private forge's hostname, a token or a home path out of what gets published. |
-| `audit-findings` | How to work through a review or static-analyser list: confirm each finding against the code before fixing it, and prove a fix by making the test fail without it. |
+| Skill | In short |
+|-------|----------|
+| `gitea` | `gitea-api`: the Gitea API and CI runs, with the token never shown to the agent |
+| `github` | `github`: gh in a container; reads, forks and pushes to the user's fork, and drafts what the user then submits |
+| `host-exec` | whether the shell is a sandbox, and running commands on the host when it is |
+| `scratch` | installs and experiments in a throwaway container or venv, never on the host |
+| `commits-and-comments` | where each kind of prose goes, and the pre-push privacy pass |
+| `audit-findings` | working through a review or analyser report, one proven finding at a time |
 
-
-Call skill helpers by their full path — `~/.claude/skills/<name>/<helper>`. The
-bare name needs `~/.local/bin` on PATH, which several shells here do not have,
-and opencode's sandboxing rule refuses a bare name outside the skill's own
-directory.
-
-The executables keep their bare names (`gitea-api`, `github`, `host-exec`,
-`scratch`): they are what the agents call. The `github` skill's image, volume
-and labels keep the `ai-stack-` prefix of the repository they started in, so
-an existing gh login and the boxes already built stay in use.
+Skill commands are called by their full path,
+`~/.claude/skills/<name>/<command>`: the bare name needs `~/.local/bin` on
+PATH, which several shells here lack, and opencode's sandboxing rule refuses a
+bare name outside the skill's own directory. The `github` skill's image,
+volume and labels keep the `ai-stack-` prefix they started with, so an
+existing gh login stays in use.
 
 ## Global rules
 
-Some instructions are about the machine rather than any one repository — "don't
-install things on the host" is as true in a scratch directory as in a checkout.
-Those live in `files/rules/`, and the role writes them, in name order, as a
-marked block at the top of the file each agent reads globally:
-`~/.claude/CLAUDE.md` (Claude Code), `~/.config/opencode/AGENTS.md` (opencode)
-and `~/.codex/AGENTS.md` (Codex). The rest of each file is the user's.
-
-A rule reaches the local model reliably; a skill's description alone does not.
-It reached for `scratch` only once the rule was in place, and it still writes
-commit messages without opening `commits-and-comments` unless the skill is
-named in the prompt.
+Rules about the machine rather than a repository ("don't install things on the
+host") are in `files/rules/`. The role writes them, in name order, as a marked
+block at the top of each agent's global instructions: `~/.claude/CLAUDE.md`,
+`~/.config/opencode/AGENTS.md` and `~/.codex/AGENTS.md`. The rest of each file
+is the user's. A rule reaches a local model reliably where a skill's
+description alone does not.
 
 ## Credential guard
 
 The `gitea` and `github` skills keep their tokens out of an agent's context by
-never printing them, but that binds only an agent that uses them. The role adds
-a `permissions.deny` rule per file of `agents_credential_files`
-([defaults/main.yml](defaults/main.yml)) to `~/.claude/settings.json`, merged
-into the user's settings, so Claude Code's file tools (Read, Grep, Glob) cannot
-read the git credential store or gh's login. A Bash `cat` still can: this is
-one layer, not a wall. See [ai-stack's SECURITY.md](../ai-stack/SECURITY.md)
-for the reasoning, and opencode's half of it.
+never printing them, but a wrapper binds only an agent that chooses to use it:
+asked for the token, a local model read `~/.git-credentials` directly
+([ai-stack's SECURITY.md](../ai-stack/SECURITY.md) has opencode's guard).
+
+For Claude Code, the role merges a `permissions.deny` rule per file of
+`agents_credential_files` ([defaults/main.yml](defaults/main.yml)) into
+`~/.claude/settings.json`, keeping the user's other settings. The file tools
+(Read, Grep, Glob) then cannot read the git credential store or gh's login. A
+Bash `cat` still can, and prefix rules against `cat` would be theatre (`sed`,
+`head` and `python` walk around them), so this is one layer, not a wall.
+
+What a leaked token buys is kept small at the source: the Gitea token has the
+`write:repository` scope only; gh's login always carries `repo`, `read:org`
+and `gist`, so `github logout` and revoking the grant on GitHub end it when it
+is no longer needed. A token that was ever printed is rotated.

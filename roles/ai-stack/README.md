@@ -1,23 +1,19 @@
 # ai-stack
 
 Self-hosted AI services, each a rootless **Podman** container managed by a
-**systemd** user *quadlet* so it survives reboots and starts on its own.
+**systemd** user *quadlet*, so it starts at boot on its own.
 
 | Service | Serves | Reachable at |
 |---------|--------|--------------|
-| **[nginx](https://nginx.org)** | The front door: authentication, routing, later TLS | `127.0.0.1:4000` |
-| **[ollama](https://ollama.com)** | Local LLM inference, image understanding and decision models included | `ollama.local:11434` (AI-network) |
-| **[LocalAI](https://localai.io)** | Speech-to-text, text-to-speech, image generation and editing | `localai.local:8080` (AI-network) |
+| **[nginx](https://nginx.org)** | the front door: authentication and routing | `127.0.0.1:4000` |
+| **[ollama](https://ollama.com)** | LLMs, image understanding and decision models included | `ollama.local:11434` (AI-network) |
+| **[LocalAI](https://localai.io)** | speech-to-text, text-to-speech, image generation and editing | `localai.local:8080` (AI-network) |
 
-**One port, one key.** Only nginx publishes anything; the two behind it
+**One port, one key.** Only nginx publishes a port; the two behind it
 authenticate nobody and are reachable over the container network alone. nginx
-checks the key and picks the upstream from the path, and serves a `/v1/models`
-built out of both, so every model of either appears in one listing.
-
-The two inference services use the GPU through **Vulkan** rather than ROCm —
-see [GPU backend](#gpu-backend-vulkan-not-rocm).
-
----
+checks the key, picks the upstream from the path, and serves a `/v1/models`
+built from both. Both inference services use the GPU through **Vulkan**, not
+ROCm ([GPU backend](#gpu-backend-vulkan-not-rocm)).
 
 ## Layout
 
@@ -25,72 +21,60 @@ see [GPU backend](#gpu-backend-vulkan-not-rocm).
 templates/<name>.container.j2    a service's Quadlet unit
 files/<name>.image               its image, pinned; Renovate proposes updates
 templates/<name>.env.j2          its settings; the per-machine ones are variables
+files/ai-network.network         the AI-network the services share
 files/nginx.conf, gateway.js     the gateway
 files/ai-*, templates/ai-key.sh.j2   the command-line tools, as ~/.local/bin/ai-*
 files/opencode.json              opencode's config for the local models
 ```
 
-The state is in `containers/<name>/` of the main checkout (see the
-repository's [README](../../README.md)): ollama's models, LocalAI's models and
-backends, nginx's client keys. `files/<name>.gitignore` keeps the models out
-of the containers repository.
+The state is in `containers/<name>/` of the main checkout
+([containers-dir](../containers-dir/README.md)): ollama's models, LocalAI's
+models and backends, nginx's client keys. `files/<name>.gitignore` keeps the
+models out of the containers repository.
 
----
-
-## Prerequisites
-
-- Rootless **Podman ≥ 4.4** (developed on 5.8.7).
-- A **systemd** user session (`systemctl --user` works).
-- **Lingering** for the user, so the services start at boot without a login;
-  the role enables it.
-- A GPU with the right host driver and a `/dev/dri` render node for the
-  Vulkan backend (AMD/Intel; NVIDIA works too via its own Vulkan ICD). No GPU?
-  Drop the `AddDevice=`/`GroupAdd=` lines from the
-  quadlet and it runs on CPU.
-- A Podman network named `AI-network` that other containers on this host can
-  also join. The services find each other by alias on it — `ollama.local:11434`,
-  `localai.local:8080` — and it is the only way to reach the two that publish
-  no port. `files/ai-network.network` creates it on the private subnet
-  `10.89.21.0/24`; a network of that name that already exists is kept as it
-  is. Moving one means recreating it, with every container on it stopped:
-
-  ```bash
-  systemctl --user stop nginx ollama localai
-  podman network rm AI-network
-  podman network create --subnet 10.89.21.0/24 AI-network
-  systemctl --user start ollama localai nginx
-  ```
-
----
+The services need a `/dev/dri` render node and the host's Vulkan driver (AMD,
+Intel, or NVIDIA's own ICD); without a GPU, drop the `AddDevice=` and
+`GroupAdd=` lines of the quadlets and they run on the CPU. Other containers on
+the host can join `AI-network` and reach the services by their aliases.
 
 ## Running it
 
 The stack runs where the host's `roles_enabled` lists `ai-stack`; the role
-runs on its own too, with no root step:
+needs no root:
 
 ```bash
 ./scripts/apply.sh <host> --tags ai-stack    # desktop-bazzite: add -e ansible_become=false
 ```
 
-nginx starts with no keys and refuses everything until it has some. Give the
-command-line tools theirs:
+nginx refuses everything until a client has a key. The role creates one
+named `opencode`; the command-line tools take one named `cli`:
 
 ```bash
 ai-key new cli
 curl -s -H "Authorization: Bearer $(ai-key cli)" http://127.0.0.1:4000/v1/models
 ```
 
-`ai-tts` and `ai-stt` take the `cli` key themselves, and the role creates one
-named `opencode`.
+`ai_stack_state: absent` stops the stack and removes its units and commands,
+keeping the models; `purged` deletes those too.
+
+## Operating it
+
+```bash
+ai-status              # every service: systemd state, container, ports
+ai-logs localai        # follow one service's logs (optional tail count)
+curl -s localhost:4000/healthz
+systemctl --user restart ollama.service
+```
+
+An image update is a Renovate pull request against `files/<name>.image`;
+after the merge, `--tags ai-stack` pulls it and restarts the stack.
 
 ---
 
 ## GPU backend: Vulkan, not ROCm
 
-Both quadlets pin a **Vulkan** image, not a `-rocm` one, on purpose.
-
-On this host's AMD RDNA4 card (`gfx1201`, RX 9070 XT), serving `gpt-oss:20b`
-at a 65536 context, Vulkan is the faster and lighter of the two:
+On the desktop's RDNA4 card (`gfx1201`, RX 9070 XT), serving `gpt-oss:20b`
+at a 65536 context, measured the same day with the same settings:
 
 | | Vulkan | ROCm |
 |---|---|---|
@@ -98,55 +82,31 @@ at a 65536 context, Vulkan is the faster and lighter of the two:
 | host RAM held | **1.6 GB** | 3.1 GB |
 | VRAM | 14.8 GB | 15.0 GB |
 
-Both columns were taken on the same day with the same settings, so they compare
-like for like — but neither is this host's best: that came later, from flash
-attention and a different packaging of the same weights (see below), and the
-comparison was not re-run afterwards.
+ROCm works; it is behind on both numbers that matter for a resident service.
+On other hardware, measure again ([Measuring a change](#measuring-a-change)).
 
-ROCm is not broken here — it loads the same model in seconds and answers
-correctly. It is simply behind on both numbers that matter for a service that
-stays resident.
-
-It has not always worked. On this card the ROCm path once stalled past any
-load timeout on models in the ~13-14GB class, with the GPU near-idle and the
-OOM killer appearing in `dmesg` — which is why Vulkan was picked in the first
-place. That was memory pressure on a machine with far less RAM than it has
-now, not a property of the driver: with 31GB installed and a current ROCm, the
-stall does not reproduce. Persisting `libamd_comgr`'s kernel cache makes no
-difference either way — it is a few hundred kilobytes, and clearing it costs
-about a second.
-
-All of which is a measurement of one card on one day. On other hardware, or
-after the stack moves, run it again rather than reading this.
-
-For LocalAI the image variant decides more than speed. The image bakes its
-acceleration into `/run/localai/capability`, and that string picks which
-variant of each backend gets pulled: with `vulkan` the whisper backend arrives
-as `gpu-vulkan-whisper` (488MB, runs on the GPU). The ROCm equivalent of a
-speech backend is 20GB and, for an 82M-parameter TTS model, slower than the CPU
-build — GPU dispatch overhead outweighs the work.
+For LocalAI the variant decides more than speed: the image's
+`/run/localai/capability` picks which build of each backend gets pulled. With
+`vulkan`, whisper arrives as a 488 MB GPU build; the ROCm speech backend is
+20 GB and, for an 82M-parameter TTS model, slower than the CPU build.
 
 ---
+
 ## nginx — the front door
 
-Every client talks to `127.0.0.1:4000` and sends the key as
-`Authorization: Bearer <key>`. nginx checks it and picks the upstream from the
-path: `/v1/audio/*` and `/v1/images/*` go to LocalAI, everything else to
-ollama. The two never serve the same route, so nothing has to read a model name out of a
-request body.
-
-`files/nginx.conf` is the whole of it. It replaces the image's
-own rather than adding to `conf.d`, because `load_module` is only legal in the
-main context.
+Every client talks to `127.0.0.1:4000` with `Authorization: Bearer <key>`.
+`/v1/audio/*` and `/v1/images/*` go to LocalAI, everything else to ollama, so
+nothing has to read a model name out of a request body. `files/nginx.conf`
+replaces the image's own configuration, because `load_module` is legal only in
+the main context.
 
 ### One key per client
 
-Each client has its own key, so one that leaks or is retired is revoked without
-touching the rest, and the access log names who asked:
+Each client has its own key, so one is revoked without touching the rest, and
+the access log names who asked:
 
 ```console
 192.0.2.10   opencode [24/Sep/2026:16:23:09 +0000] "POST /v1/chat/completions HTTP/1.1" 200 …
-192.0.2.10   cli      [24/Sep/2026:16:23:20 +0000] "POST /v1/audio/speech HTTP/1.1" 200 …
 ```
 
 ```bash
@@ -156,264 +116,157 @@ ai-key list
 ai-key revoke homeassistant
 ```
 
-The keys live in `containers/nginx/keys/clients.map`, gitignored, one
-`"Bearer <key>" <name>;` line each, and nginx pulls that file into the `map`
-that decides who a request belongs to. A header that matches no line maps to
-an empty name, and an empty name is refused.
+The keys are in `containers/nginx/keys/clients.map`, one `"Bearer <key>"
+<name>;` line each, which nginx's `map` reads; a header that matches no line
+maps to an empty name, which is refused. nginx rereads the file on reload,
+which reaches the workers a moment later, so `ai-key` returns only once the
+gateway answers 200 for a new key or 401 for a revoked one.
 
-nginx reads the file only at startup and on reload, and a reload hands over to
-new workers asynchronously, so a revoked key keeps working for about a tenth of
-a second after nginx has been told. `ai-key` therefore does not return
-until the gateway answers the way it should: 200 for a new key, 401 for a
-revoked one.
+### What gateway.js answers
 
-### What njs answers
+Three routes go through `files/gateway.js` (njs, which is why the image is
+`nginx:alpine`, not `alpine-slim`):
 
-Three routes go through `files/gateway.js` rather than straight to
-an upstream, because neither upstream can handle them alone.
+- **`/v1/models`** concatenates both listings; an upstream that is down
+  contributes nothing instead of failing the request.
+- **`/healthz`** asks each upstream its own probe, with short timeouts, and
+  needs no key. 200 means every service can take work; 503 names the one that
+  cannot:
 
-`/v1/models` subrequests both listings and concatenates them. An upstream that
-is down contributes nothing instead of failing the request, so a working model
-is never hidden by a broken neighbour.
+  ```console
+  {"status":"degraded","nginx":"ok","ollama":"unreachable (504)","localai":"ok"}
+  ```
 
-`/healthz` asks each upstream its own probe — `/api/version` and `/readyz` —
-and is healthy only when both are. It needs no key, since whether the stack is
-up is not a secret and whatever polls it should not have to hold one.
+- **`/v1/images/*`** gives image generation the GPU to itself: nginx unloads
+  every ollama model and stops every LocalAI model first, and stops the image
+  model once the answer is in. A request arriving *during* a generation is not
+  covered: ollama then places part of its model on the CPU. A generated image
+  comes back as `b64_json` or as a `url` under `/generated-images/`, guarded by
+  the same key.
 
-```console
-$ curl -s localhost:4000/healthz
-{"status":"ok","nginx":"ok","ollama":"ok","localai":"ok"}
-
-$ curl -s localhost:4000/healthz          # with one service frozen
-{"status":"degraded","nginx":"ok","ollama":"unreachable (504)","localai":"ok"}
-```
-
-200 means every service can take work; 503 names the one that cannot. The
-probes carry their own short timeouts rather than the long one a generation
-needs, so a health check answers while whatever polls it is still listening.
-
-`/v1/images/*` gives image generation the GPU to itself. The image model needs
-nearly the whole card while it works, and neither server knows what the other
-holds, so nginx first unloads every ollama model and stops every model LocalAI
-has loaded, speech included, then passes the request on, and stops the image
-model once the answer is in rather than leave it on the card until the idle
-watchdog comes round. Chat requests need nothing of the kind, since ollama
-swaps its own models. What this does not cover is another request arriving
-*while* an image is being generated: ollama then sees less free VRAM and places
-part of its model on the CPU, and a speech model loading into what is left may
-not fit.
-
-A generated image comes back as `b64_json` or as a `url` under
-`/generated-images/`, which nginx serves from LocalAI and guards with the same
-key.
-
-njs is why the image is `nginx:alpine` rather than `alpine-slim`: the slim
-variant ships no modules, and `ngx_http_js_module` is one of them.
-
-### What does not pass through
-
-`/api/*` — ollama's own `pull`, `tags`, `ps` and `delete` — returns 404 here.
-Managing models is administration, and this is the door that will one day face
-the LAN, so it stays on `podman exec` (see "Managing models").
+`/api/*`, ollama's management API, answers 404: managing models goes through
+`podman exec` ([Managing models](#managing-models)).
 
 ### Streaming
 
-All three endpoints stream, and nginx forwards each one untouched.
+nginx forwards streams untouched. Chat completions stream on `"stream":
+true`; image generation does not stream. Speech-to-text streams on
+`stream=true` as `transcript.text.delta` events, one per whisper window, so a
+short clip arrives in a single event.
 
-**Chat completions** stream token by token on `"stream": true`, as usual.
-Image generation does not stream; the response arrives when the image is done.
-
-**Speech-to-text** streams on `stream=true`, in server-sent events carrying
-`transcript.text.delta`. whisper works through the audio a window at a time, so
-that is the granularity: on a long recording the first text arrives roughly
-half way through, and the rest follows steadily. A clip short enough to fit one
-window has nothing to stream and arrives in a single event, which is not a
-failure.
-
-**Text-to-speech** streams on `"stream": true`, and this is the one worth
-knowing about, because the default is not obvious:
-
-| | first audio | complete |
-|---|---|---|
-| default | at the end | one mp3 |
-| `"stream": true` | as synthesis proceeds | sooner than the default |
-
-Streaming also **ignores `response_format` and emits WAV/PCM**, since the
-container formats want a header the encoder cannot write until it knows the
-length. So a player that consumes bytes as they arrive wants `"stream": true`,
-and something that wants an `.mp3` on disk wants the default — which is why
-`ai-tts` does not pass it.
-
-For a voice assistant, use it: the wait before audio starts otherwise grows
-with the length of the answer.
+Text-to-speech streams on `"stream": true`: audio starts as synthesis
+proceeds instead of at the end, but in WAV/PCM whatever `response_format`
+says. A player wants the stream; a file on disk wants the default, which is
+what `ai-tts` uses.
 
 ### Why there is no gateway process
 
-LiteLLM sat here for a while, routing by model name and merging the catalogue.
-It costs about a gigabyte of resident memory before it has served a request —
-an empty `model_list` measures the same — which is the price of its import
-tree, not of anything configured. nginx does both jobs in tens of megabytes.
-
-The trade is that model names are now the upstreams' own, with nothing to alias
-them, and that the merge is fifteen lines in this repository rather than
-somebody else's product. Put LiteLLM back if a cloud provider ever joins the
-local ones: routing across vendors is what it is actually for.
+LiteLLM held about a gigabyte of memory before serving a request; nginx does
+the routing and the merged listing in tens of megabytes. Model names are the
+upstreams' own, with nothing to alias them. LiteLLM is worth bringing back
+only if a cloud provider joins the local ones.
 
 ---
 
-## ollama — local LLM server
+## ollama — LLMs
 
 ### Per-machine tuning
 
-The machine-specific knobs are the role's `ai_stack_ollama_*` variables
-([defaults/main.yml](defaults/main.yml)), set in the host's `host_vars`, so a
-laptop with a small GPU and a desktop with a big one take the same role. The
-role writes them into `containers/ollama/ollama.env` and restarts the stack.
+The role's `ai_stack_ollama_*` variables ([defaults/main.yml](defaults/main.yml)),
+set in the host's `host_vars`, are written into `containers/ollama/ollama.env`:
 
-| Variable | Meaning | Too high costs you |
+| Variable | Meaning | Too high costs |
 |---|---|---|
-| `OLLAMA_MAX_LOADED_MODELS` | how many models stay resident at once | VRAM pressure, evictions |
-| `OLLAMA_NUM_PARALLEL` | concurrent requests per loaded model | KV-cache memory at load time |
-| `OLLAMA_LOAD_TIMEOUT` | how long ollama waits for a model to finish loading | just makes a genuinely stuck load take longer to fail |
-| `OLLAMA_CONTEXT_LENGTH` | default context window for every model load | KV-cache memory at load time — but how much depends on the model's attention architecture, not its size (see below) |
+| `ai_stack_ollama_max_loaded_models` | models resident at once | VRAM, evictions |
+| `ai_stack_ollama_num_parallel` | concurrent requests per model | KV-cache memory |
+| `ai_stack_ollama_load_timeout` | how long a load may take | a stuck load fails later |
+| `ai_stack_ollama_context_length` | default context of a load | KV-cache memory, by attention architecture (below) |
+
+The fixed settings and the reason for each are in
+[templates/ollama.env.j2](templates/ollama.env.j2) and
+[templates/localai.env.j2](templates/localai.env.j2).
 
 ### Cold start
 
-A model that has been unloaded is reloaded on the next request, and each of the
-three pays its own. From a standing start, timed to the moment speech begins:
+An unloaded model is reloaded on the next request. Timed to the first audio
+of a speech round trip (whisper, the LLM, the voice):
 
 | | first audio |
 |---|---|
 | everything resident | **1.9 s** |
 | everything cold | **14.0 s** |
 
-The containers are not the cost — the gateway lists all three models about a
-second after a restart, while none of them is in VRAM. The twelve seconds are
-the loads: roughly 3s for whisper, 6s for the language model, 3s for the voice.
-
-`OLLAMA_KEEP_ALIVE` and `LOCALAI_WATCHDOG_IDLE_TIMEOUT` decide when that
-happens, and are set to the same ten minutes so the stack goes cold together
-rather than one piece at a time. Keeping everything resident indefinitely is
-one setting away in each, at the price of about 14.5GB of VRAM held
-permanently — which on a card this size leaves nothing for anything else the
-machine does.
+The containers cost about a second; the rest is the three loads.
+`OLLAMA_KEEP_ALIVE` and `LOCALAI_WATCHDOG_IDLE_TIMEOUT` are both ten minutes,
+so the stack goes cold together. Keeping all of it resident would hold about
+14.5 GB of VRAM permanently.
 
 ### Why the KV cache is quantised
 
-`OLLAMA_KV_CACHE_TYPE=q8_0` takes roughly 730MB off a 65536-token context on
-this model. On an empty card that is a poor trade — generation drops a few
-percent and nothing needs the room. It is not an empty card: the speech server
-holds about 1.6GB whenever it has transcribed something recently, and the
-remaining headroom is thin enough that a model loading into it spills part of
-itself onto the CPU.
+`OLLAMA_KV_CACHE_TYPE=q8_0` saves about 730 MB at a 65536 context. On an
+empty card it costs a few percent of speed (158.0 vs 151.4 tok/s), but with
+whisper resident the f16 cache no longer fits and part of the model spills to
+the CPU:
 
-That spill is what the setting is really for. With whisper resident and ollama
-restarting into what is left:
-
-| | f16 | q8_0 |
+| with whisper resident | f16 | q8_0 |
 |---|---|---|
 | layers on GPU | 92-93% | **all** |
 | load | 10.2 s | **5.8 s** |
 | generation | 131.5 tok/s | **151.4 tok/s** |
 
-So the quantisation is faster in the case that actually happens, and slower
-only in the one where nothing else is loaded (158.0 vs 151.4 tok/s). Watch
-`podman exec ollama ollama ps` for a `CPU/GPU` split in the processor column —
-that split is the thing worth avoiding, and it costs far more than the
-quantisation does.
+A `CPU/GPU` split in the processor column of `podman exec ollama ollama ps`
+is the thing to avoid.
 
-### Context cost is architectural, not proportional to model size
+### Context cost is architectural
 
-Measured on this host's 16GB card at `OLLAMA_CONTEXT_LENGTH=65536`:
+At a 65536 context on the 16 GB card:
 
-| Model | KV cache | Layers on GPU | Verdict |
-|---|---|---|---|
-| `gpt-oss:20b` — MoE, sliding-window attn, 12 KV layers | 1.5 GB | all | comfortable, fast |
-| a dense ~24B, 40 KV layers | 10.2 GB | 23/41 (6 GB of weights spill to CPU) | loads, but slow |
+| Model | KV cache | Layers on GPU |
+|---|---|---|
+| `gpt-oss:20b` — MoE, sliding-window attention, 12 KV layers | 1.5 GB | all |
+| a dense ~24B, 40 KV layers | 10.2 GB | 23/41, slow |
 
-Near-identical file sizes (~14 GB), a ~7× difference in context cost. So this
-value is tuned per model family, not per model size: a small-KV MoE handles 64k
-comfortably, while a dense model of the same footprint wants 32768 or less.
-Check `ai-logs ollama` for `offloaded N/M layers` and `kv_cache: size`
-after a load rather than estimating — a partial offload is the signal that the
-context is too big for that model on this card.
+Similar file sizes, a 7× difference in context cost, so the context is tuned
+per model family. After a load, `ai-logs ollama` shows `offloaded N/M layers`
+and `kv_cache: size`; a partial offload means the context is too big for that
+model on this card.
 
-A model whose weights alone exceed your VRAM **and** system RAM combined won't
-load in any reasonable time no matter how these are tuned.
+### The models and their contexts
 
-### Where `gpt-oss:20b-ggml` comes from
+| Name | What | Context |
+|---|---|---|
+| `gpt-oss:20b-ggml` | the default LLM | 65536 |
+| `gpt-oss:20b-ggml-128k` | the same weights for opencode | 131072 |
+| `gemma4:12b-it-q8_0` | images ([The vision model](#the-vision-model)) | 65536 |
+| `nimble`, `clef-flash` | [decision models](#decision-models) | their own |
 
-The registry's own `gpt-oss:20b` and the upstream
-[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF) carry the
-same MXFP4 experts, but the registry keeps the attention and embedding tensors
-in BF16 where ggml-org stores them as Q8_0. Both run on llama.cpp, and on this
-card the difference is not small: 122 vs 155 tok/s, and about 1GB of VRAM. The
-faster one is imported under its own
-name rather than over `gpt-oss:20b`, so a later `ollama pull` cannot quietly
-put the slower packaging back:
+Each context is baked into the model, not set server-wide, so a model
+loaded alongside gets ollama's default. A second name for the same weights
+costs no disk, but the two load separately and replace each other. To set or
+change one:
 
 ```bash
-ollama create gpt-oss:20b-ggml -f -  <<'EOF'
-FROM /path/to/gpt-oss-20b-MXFP4.gguf
-EOF
+podman exec ollama sh -c "printf 'FROM <base>\nPARAMETER num_ctx <tokens>\n' \
+  > /tmp/Modelfile && ollama create <name> -f /tmp/Modelfile"
 ```
 
-Its 65536-token context is baked into the model rather than set server-wide,
-so anything else loaded alongside it gets ollama's own default instead of a
-context it will never use:
+`podman exec ollama ollama ps` shows the context each loaded model got and its
+share on the GPU.
 
-```bash
-podman exec ollama sh -c "printf 'FROM gpt-oss:20b-ggml\nPARAMETER num_ctx 65536\n' \
-  > /tmp/Modelfile && ollama create gpt-oss:20b-ggml -f /tmp/Modelfile"
-```
-
-opencode uses a second name for the same weights, with the model's full
-131072-token context. A name costs no disk, only its own parameters:
-
-```bash
-podman exec ollama sh -c "printf 'FROM gpt-oss:20b-ggml\nPARAMETER num_ctx 131072\n' \
-  > /tmp/Modelfile && ollama create gpt-oss:20b-ggml-128k -f /tmp/Modelfile"
-```
-
-At 131072 tokens the model still sits wholly on the GPU, but leaves less room
-beside it for the speech models, which is why only opencode asks for it. The
-two names load separately: asking for one while the other is resident
-replaces it, at the cost of a cold start.
-
-`podman exec ollama ollama ps` reports the context each loaded model actually
-got and how much of it sits on the GPU, which is the way to check this rather
-than reading the config.
+**`gpt-oss:20b-ggml`** is the
+[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF), imported
+under its own name so that `ollama pull` cannot replace it: the registry's
+`gpt-oss:20b` keeps attention and embeddings in BF16 instead of Q8_0, and is
+slower (122 vs 155 tok/s) and about 1 GB larger. It is created with the
+command above, `<base>` being the GGUF's path inside the container.
 
 ### The vision model
 
 `gemma4:12b-it-q8_0` answers questions about images: the same
-`/v1/chat/completions`, with an `image_url` part in the message, a `data:` URI
-carrying the picture. gpt-oss has no vision, so this is a second model rather
-than a replacement, and ollama swaps between the two as requests ask for them.
-
-It was picked for being the strongest model that fits on this card whole. The
-27-31B vision models are 17-20GB even at Q4; of those that fit, Gemma 4 12B and
-Qwen3.5 9B score within a point of each other on MMMU-Pro, and side by side on
-the same images Gemma was the more consistent. Q8 rather than Q4, since the
-card has the room. Its context is baked in the same way as gpt-oss's:
-
-```bash
-podman exec ollama sh -c "printf 'FROM gemma4:12b-it-q8_0\nPARAMETER num_ctx 65536\n' \
-  > /tmp/Modelfile && ollama create gemma4:12b-it-q8_0 -f /tmp/Modelfile"
-```
-
-Gemma's sliding-window attention keeps the cache small: 64k costs about 0.6GB
-of VRAM over the 4096 default, and the model still sits wholly on the GPU.
-
-```bash
-curl http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $KEY" \
-  -H 'Content-Type: application/json' -d '{"model": "gemma4:12b-it-q8_0",
-  "messages": [{"role": "user", "content": [
-    {"type": "text", "text": "What is in this picture?"},
-    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,'"$(base64 -w0 photo.jpg)"'"}}]}]}'
-```
-
-`ai-vision` does this from a shell, printing the answer as it arrives:
+`/v1/chat/completions`, with an `image_url` part carrying a `data:` URI. It is
+the strongest vision model that fits the card whole (the 27-31B ones are
+17-20 GB even at Q4); its sliding-window attention keeps the 64k cache at
+about 0.6 GB. ollama swaps it with gpt-oss as requests ask.
 
 ```bash
 ai-vision photo.jpg                                   # a description
@@ -421,39 +274,24 @@ ai-vision -q "What does the sign say?" street.png
 ai-vision -q "What changed?" before.png after.png     # several at once
 ```
 
-It thinks before it answers; `"reasoning_effort": "low"` (`-e low`) shortens
-that. In
-opencode it is the second model of the provider, and takes images through
-`opencode run ... -f picture.png` or a paste.
+`-e low` (`"reasoning_effort": "low"`) shortens its thinking. In opencode it
+is the provider's second model and takes images through `-f picture.png` or a
+paste.
 
 ### Decision models
 
-A decision model answers typed questions about a text with probabilities
-instead of prose: which of these options, is this true, where on this scale.
-Every option is scored in one forward pass, so an answer takes a fraction of a
-second once the model is loaded. ollama serves them on `/v1/systemone`, which
-follows TypeSafe's Jev API, and nginx passes it through like any other path:
+A decision model answers typed questions about a text with probabilities,
+scoring every option in one forward pass. ollama serves them on
+`/v1/systemone`, which nginx passes through:
 
 ```bash
-podman exec ollama ollama pull nimble       # Bespoke Labs, 9B, text
-podman exec ollama ollama pull clef-flash   # Cloudflare, 9B, text and images
+podman exec ollama ollama pull nimble       # 9B, text
+podman exec ollama ollama pull clef-flash   # 9B, text and images
 ```
 
-Both sit wholly on the GPU; the 27B `clef` does not fit the card. A request
-carries the text as `state` (a string, or JSON for structured input), images
-as base64 in `images` (clef-flash only), and up to 64 named `questions`, each
-`choice`, `noul` (yes or no) or `score` (ordered levels):
-
-```bash
-curl http://127.0.0.1:4000/v1/systemone -H "Authorization: Bearer $KEY" \
-  -H 'Content-Type: application/json' -d '{"model": "nimble",
-  "state": "I was charged twice, please refund one.",
-  "questions": {"refund": {"type": "noul",
-                           "instructions": "Does the customer ask for a refund?"}}}'
-```
-
-`ai-decide` builds the questions from options and prints one line per
-answer; with `-i` it switches to clef-flash:
+A request carries the text as `state`, images as base64 in `images`
+(clef-flash only), and up to 64 named `questions`, each `choice`, `noul` (yes
+or no) or `score` (ordered levels). `ai-decide` builds them:
 
 ```bash
 ai-decide -s "I was charged twice, please refund one." \
@@ -461,80 +299,76 @@ ai-decide -s "I was charged twice, please refund one." \
   -n 'refund=Does the customer ask for a refund?' \
   -r 'urgency=How urgent?|Routine|Soon|Urgent'
 ai-decide -f mail.txt -n 'Is this spam?'
-ai-decide -i photo.jpg -n 'Is it snowing?'
+ai-decide -i photo.jpg -n 'Is it snowing?'     # -i: clef-flash
 ```
 
 A `noul` answer is the probability that the statement is true; a `score` is
-the probability-weighted level, so it can sit between two levels. `confidence`
-says how concentrated the probabilities are, not how likely the answer is to
-be right. The models read a question's wording literally: "explicitly asks for
-a refund" can come out no for a text that asks for the money back in other
-words.
+the probability-weighted level; `confidence` says how concentrated the
+probabilities are, not how likely the answer is right. The models read a
+question literally: "explicitly asks for a refund" can come out no for a text
+that asks for the money back in other words.
 
 ### Measuring a change
 
-`ai-bench` reports cold start, generation throughput, time to first
-token, prompt intake and the largest prompt a server accepts. It speaks plain
-`/v1/chat/completions`, so the same run works against the gateway or against a
-container started by hand with different settings:
+`ai-bench` reports cold start, generation speed, time to first token, prompt
+intake and the largest prompt accepted, over plain `/v1/chat/completions`:
 
 ```bash
-KEY=$(ai-key cli)
-ai-bench --key "$KEY" http://127.0.0.1:4000 gpt-oss
-ai-bench -g -n 10 --key "$KEY" http://127.0.0.1:4000 gpt-oss
+ai-bench --key "$(ai-key cli)" http://127.0.0.1:4000 gpt-oss
+ai-bench -g -n 10 --key "$(ai-key cli)" http://127.0.0.1:4000 gpt-oss
 ```
 
-To measure an upstream without the gateway in the way, run it from a container
-on the same network: `podman run --rm --network AI-network -v
-"$PWD/scripts:/s:ro" --entrypoint python3 <any-python-image> /s/bench.py -g
-http://ollama.local:11434 gpt-oss:20b-ggml`.
+To measure an upstream without the gateway, run it from a container on the
+network: `podman run --rm --network AI-network -v
+~/.local/bin/ai-bench:/bench.py:ro --entrypoint python3 <any-python-image>
+/bench.py -g http://ollama.local:11434 gpt-oss:20b-ggml`.
 
-Generation figures move by 10-20% depending on what else holds the GPU at that
-moment, and a model load landing inside a run skews it further, so compare
-medians from runs taken back to back rather than numbers from different days.
+Generation moves by 10-20% with whatever else holds the GPU, so compare
+medians of runs taken back to back.
 
 ### Managing models
-
-ollama's own API is not published, and nginx answers 404 for `/api/*`. Model
-management is an administrative job, so it goes through the container:
 
 ```bash
 podman exec -it ollama ollama <pull|list|ps|rm|run> ...
 ```
 
-A model added here appears in `/v1/models` on its own — the listing is built
-from what the upstreams report, not from a list kept here.
-
-Or interactively: `podman exec -it ollama ollama <pull|list|run|rm> ...`.
+A model added here appears in `/v1/models` on its own.
 
 ---
 
-## LocalAI — speech and image generation
+## LocalAI — speech and images
 
-An OpenAI-compatible server for everything that is not an LLM. On the speech
-side, `POST /v1/audio/speech` turns text into a
-WAV, `POST /v1/audio/transcriptions` turns audio into text. The same endpoints
-serve ad-hoc use from a shell and a Home Assistant voice pipeline.
+An OpenAI-compatible server for what is not an LLM: `POST /v1/audio/speech`
+(text to speech), `POST /v1/audio/transcriptions` (speech to text), `POST
+/v1/images/generations`. `containers/localai/localai.env` switches off
+everything else it ships (web UI, model store, agents, MCP), so an idle server
+holds tens of megabytes and no VRAM. It serves no LLM: with one resident, all
+backends together would need 15.5 GB of the card's 16.3 GB.
 
-`ai-tts` wraps the speech side, taking its text from arguments or
-stdin and picking the format from the output name:
+The env sets `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND=true`, because LocalAI
+refuses a wildcard bind without authentication; the quadlet publishes no port
+and the gateway authenticates ([SECURITY.md](SECURITY.md)).
+
+### Speech
 
 ```bash
 ai-tts -o welcome.mp3 "Dinner is ready."
 ai-tts -o article.mp3 < article.txt
 ai-tts -o line.flac -v af_bella "Anything you like."
 ai-tts -l                        # models this server has
+ai-stt recording.mp3
+ai-stt -g en audio/*.mp3         # -g: a language hint; several files print name<TAB>text
+ai-stt -j clip.wav > clip.json   # full response: segments and timings
 ```
 
-mp3, opus, aac, flac, wav and pcm all come from the server itself, so nothing
-has to be converted afterwards. `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change
-the defaults; `AI_STACK_API_KEY` is sent as the bearer token, and the `cli` key
-from `ai-key` when it is unset. The same
-text in the same voice gives the same bytes, so regenerating a set of files
-only changes the ones whose text changed.
+`ai-tts` takes the format from the output name (mp3, opus, aac, flac, wav,
+pcm, all from the server); `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change the
+defaults. Both send `AI_STACK_API_KEY`, else the `cli` key. The same text in
+the same voice gives the same bytes. The kokoros backend ignores the API's
+`speed`.
 
-`/v1/audio/voices` answers empty — the kokoros backend does not announce its
-voices — but the weights file is a zip, so the names are in it:
+`/v1/audio/voices` answers empty, but the voices are the names in the weights
+zip:
 
 ```bash
 python3 -c 'import zipfile; print(*sorted(
@@ -542,67 +376,37 @@ python3 -c 'import zipfile; print(*sorted(
   "containers/localai/models/voices-v1.0.bin").namelist()))'
 ```
 
-54 of them, prefixed by language: `a` American English, `b` British, then `e`,
-`f`, `h`, `i`, `j`, `p`, `z` for the others; `f`/`m` after that is the gender.
-The 28 English ones are the usable set for English text — the rest do speak it,
-with their own accent.
+The first letter is the language (`a` American English, `b` British, then
+`e`, `f`, `h`, `i`, `j`, `p`, `z`), the second the gender.
 
-`ai-stt` is the other direction. One file prints its transcript alone;
-several print a name and a tab first, so the output stays greppable:
-
-```bash
-ai-stt recording.mp3
-ai-stt -g en audio/*.mp3        # -g gives the model a language hint
-ai-stt -j clip.wav > clip.json  # full response: segments and timings
-```
-
-The endpoints underneath, for anything the wrappers do not cover:
+The endpoints, for what the wrappers do not cover:
 
 ```bash
 curl http://127.0.0.1:4000/v1/audio/speech -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' \
   -d '{"model":"kokoros","voice":"af_heart","input":"Anything here."}' -o out.wav
-
 curl http://127.0.0.1:4000/v1/audio/transcriptions -H "Authorization: Bearer $KEY" \
   -F file=@out.wav -F model=whisper-large-q5_0
 ```
 
-The `speed` parameter of the OpenAI speech API reaches the server but the
-kokoros backend ignores it, so the wrapper has no flag for it.
+`whisper-large-q5_0` holds about 1.6 GB of VRAM while loaded and transcribes
+at about 9× real time; beside a resident LLM, `medium` or `small` may be the
+better trade.
 
-### Why it is configured down to almost nothing
+### Backends
 
-LocalAI ships a web UI, a ~1800-entry model store, an agent pool, an MCP server
-and an assistants API. This host wants the speech and image endpoints, so
-`containers/localai/localai.env` switches the rest off. Inference is unaffected;
-an idle server holds tens of megabytes of RAM and no VRAM.
+Each engine is a separate OCI image LocalAI downloads into
+`containers/localai/backends/` and runs as a child process:
 
-It could serve LLMs too. It does not, because with an LLM resident one server
-serving all three roles needs every backend loaded at once — 15.5GB of this
-card's 16.3GB, leaving nothing. Split across two services, speech only takes
-VRAM while it is working and the watchdog releases it afterwards.
-
-### Backends are separate images, pulled on demand
-
-The core is a small Go router with no inference code; each engine is a separate
-OCI image it downloads and extracts into `containers/localai/backends/`, then runs
-as a child process over gRPC. Only what you install is ever fetched.
-
-| Installed here | Size | Runs on |
+| Installed | Size | Runs on |
 |---|---|---|
 | `vulkan-whisper` | 488 MB | GPU |
 | `cpu-kokoros` | 71 MB | CPU |
 | `vulkan-stablediffusion-ggml` | 671 MB | GPU |
 
-`kokoros` is the Rust/ONNX build of Kokoro. The PyTorch build of the same model
-is 1.4GB and needs 1.1GB of RAM to hold its runtime, against 71MB and 493MB —
-for output that is indistinguishable by ear, at the same pacing. It is about
-twice as slow once warm and about twice as fast to start, which favours it here
-because the watchdog unloads an idle backend anyway.
-
-### Managing speech models
-
-The CLI reaches the gallery even though the HTTP gallery endpoint is off:
+`kokoros` is the Rust/ONNX build of Kokoro: the PyTorch build is 1.4 GB and
+holds 1.1 GB of RAM against 493 MB, sounds the same, and is twice as slow to
+start, which matters more here than its speed once warm.
 
 ```bash
 podman exec localai /local-ai backends list
@@ -611,65 +415,58 @@ podman exec localai /local-ai models install localai@<model>
 systemctl --user restart localai.service   # picks up models added while running
 ```
 
-A model is a small YAML in `containers/localai/models/` naming a backend and a
-weights file, so one can also be written by hand.
-
-Two things to expect from the gallery: it installs OCI backends **without
-signature verification** and says so, and some entries carry stale download
-URLs — a 404 during `models install` usually means the upstream file was
-renamed, not that anything here is broken.
+A model is a small YAML in `containers/localai/models/` naming a backend and
+weights, so one can be written by hand. The gallery installs backends without
+signature verification, and a 404 during `models install` usually means the
+upstream file was renamed.
 
 ### Image generation
 
-`z-image-turbo` turns a prompt into a PNG through `POST /v1/images/generations`,
-on the `stablediffusion-ggml` backend (stable-diffusion.cpp). Z-Image Turbo is
-a 6B model distilled to eight steps, under Apache 2.0, and renders legible text
-in the image, accents included.
+`z-image-turbo` (Z-Image Turbo, 6B, eight steps, Apache 2.0, renders legible
+text) turns a prompt into a PNG; a 1024×1024 image takes about 25 seconds
+including the load, about 11 GB of weights.
 
 ```bash
 ai-image -o cat.png "A ginger cat asleep on a knitted blanket"
 ai-image -s 1344x768 -o banner.png < prompt.txt
 ```
 
-A 1024×1024 image takes about 25 seconds, including loading the model, which
-every request does afresh since nginx stops it afterwards (see "What njs
-answers"). The diffusion model, its text encoder and the VAE sit in VRAM
-together, about 11GB of weights, with room left for decoding.
-
-`GGML_VK_MAX_NODES_PER_SUBMIT` in `localai.env` hands Vulkan work to the GPU in
-small pieces. A GPU job that runs past the amdgpu driver's timeout makes the
-kernel reset the whole card, taking every other GPU client's VRAM with it, and
-a diffusion step is heavy enough to risk it. The speech backends are no slower
-for it.
-
-Models ranked above it on the open-weights arenas do not suit this card.
-FLUX.2 [dev] is 32B. Qwen-Image-2.1 fits, but held in VRAM it peaks within a
-gigabyte of the card's limit and its steps have hit the driver timeout; streamed
-from system memory instead it is stable but takes three minutes an image and
-pins 16GB of RAM.
-
-The backend comes from the gallery like the speech ones:
+`flux2-klein-9b` (FLUX.2 [klein] 9B, four steps, FLUX Non-Commercial License)
+edits an image by instruction; several `-i` images combine, and the result
+takes the size of the first:
 
 ```bash
-podman exec localai /local-ai backends install localai@stablediffusion-ggml
+ai-image -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
+ai-image -i street.png -i man.png -o out.png \
+  "Put the man from the second image into the first, walking on the street"
 ```
 
-The three weights files go in `containers/localai/models/z-image-turbo/`:
+Both run on the `stablediffusion-ggml` backend (`backends install
+localai@stablediffusion-ggml`). `size` is rounded up to a multiple of 32, and
+more `step`s than the model is distilled for gain little.
+`GGML_VK_MAX_NODES_PER_SUBMIT` in `localai.env` keeps each GPU submission
+short: a job past the amdgpu timeout resets the whole card. Larger models
+(FLUX.2 [dev], Qwen-Image) do not fit the card or hit that timeout.
 
-| File | From |
-|---|---|
-| `z_image_turbo-Q8_0.gguf` | [leejet/Z-Image-Turbo-GGUF](https://huggingface.co/leejet/Z-Image-Turbo-GGUF) |
-| `Qwen3-4B-Instruct-2507-Q8_0.gguf` | [unsloth/Qwen3-4B-Instruct-2507-GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) |
-| `ae.safetensors` | [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo), `split_files/vae/` |
+The weights go in a directory under `containers/localai/models/`, tied
+together by a YAML beside it:
 
-and `containers/localai/models/z-image-turbo.yaml` ties them together:
+| Model | Files | From |
+|---|---|---|
+| `z-image-turbo` | `z_image_turbo-Q8_0.gguf` | [leejet/Z-Image-Turbo-GGUF](https://huggingface.co/leejet/Z-Image-Turbo-GGUF) |
+| | `Qwen3-4B-Instruct-2507-Q8_0.gguf` | [unsloth/Qwen3-4B-Instruct-2507-GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) |
+| | `ae.safetensors` | [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo), `split_files/vae/` |
+| `flux2-klein` | `flux-2-klein-9b-Q4_0.gguf` | [leejet/FLUX.2-klein-9B-GGUF](https://huggingface.co/leejet/FLUX.2-klein-9B-GGUF) |
+| | `Qwen3-8B-Q4_K_M.gguf` | [unsloth/Qwen3-8B-GGUF](https://huggingface.co/unsloth/Qwen3-8B-GGUF) |
+| | `flux2-vae.safetensors` | [Comfy-Org/flux2-dev](https://huggingface.co/Comfy-Org/flux2-dev), `split_files/vae/` |
 
 ```yaml
+# containers/localai/models/z-image-turbo.yaml
 name: z-image-turbo
 backend: stablediffusion-ggml
 known_usecases:
     - image
-step: 8
+step: 8                      # flux2-klein-9b: 4
 cfg_scale: 1
 parameters:
     model: z-image-turbo/z_image_turbo-Q8_0.gguf
@@ -681,178 +478,67 @@ options:
     - diffusion_flash_attn:true
 ```
 
-The model is distilled for eight steps at a CFG scale of 1, so a request's
-`step` gains little above that. `size` is rounded up to a multiple of 32.
-
-### Image editing
-
-`flux2-klein-9b` edits an existing image by instruction: change the text on a
-sign, recolour or remove an object, change the season or the style. The
-request is the same `POST /v1/images/generations`, with the image as base64 in
-`ref_images`, and `image.sh -i` does it from a shell:
-
-```bash
-ai-image -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
-ai-image -i room.png -o room2.png "Make the sofa dark blue"
-```
-
-Several `-i` images combine, which moves a person or an object from one picture
-into another. The result takes the size of the first, so the scene goes first:
-
-```bash
-ai-image -i street.png -i man.png -o out.png \
-  "Put the man from the second image into the first, walking on the street"
-```
-
-Without `-s` the result keeps the size of the first `-i` image. FLUX.2 [klein]
-9B is distilled to four steps and sits in VRAM whole at Q4, with Qwen3-8B as its
-text encoder. The 4B variant is Apache-licensed but misspells edited text; the
-9B one is under the FLUX Non-Commercial License. It generates from a prompt
-alone as well, though `z-image-turbo` stays the default for that.
-
-The weights go in `containers/localai/models/flux2-klein/`:
-
-| File | From |
-|---|---|
-| `flux-2-klein-9b-Q4_0.gguf` | [leejet/FLUX.2-klein-9B-GGUF](https://huggingface.co/leejet/FLUX.2-klein-9B-GGUF) |
-| `Qwen3-8B-Q4_K_M.gguf` | [unsloth/Qwen3-8B-GGUF](https://huggingface.co/unsloth/Qwen3-8B-GGUF) |
-| `flux2-vae.safetensors` | [Comfy-Org/flux2-dev](https://huggingface.co/Comfy-Org/flux2-dev), `split_files/vae/` |
-
-and `containers/localai/models/flux2-klein-9b.yaml`:
-
-```yaml
-name: flux2-klein-9b
-backend: stablediffusion-ggml
-known_usecases:
-    - image
-step: 4
-cfg_scale: 1
-parameters:
-    model: flux2-klein/flux-2-klein-9b-Q4_0.gguf
-options:
-    - diffusion_model
-    - llm_path:flux2-klein/Qwen3-8B-Q4_K_M.gguf
-    - vae_path:flux2-klein/flux2-vae.safetensors
-    - sampler:euler
-    - diffusion_flash_attn:true
-```
-
-### Choosing a whisper size
-
-`whisper-large-q5_0` costs ~1.6GB of VRAM while loaded and transcribes at
-roughly 9× real time. On a 16GB card shared with a resident LLM, `medium` or
-`small` is the better trade — accuracy per gigabyte matters more than the
-headline model when something else wants the same memory.
-
-### Binding and authentication
-
-LocalAI refuses to start when it binds a wildcard address with no
-authentication, which it does inside the container. `localai.env` sets
-`LOCALAI_ALLOW_INSECURE_PUBLIC_BIND=true` because the quadlet publishes no port
-at all: the address is wildcard only within AI-network, and the gateway is what
-authenticates. See [SECURITY.md](SECURITY.md).
+`flux2-klein-9b.yaml` is the same with its name, `step: 4` and the three
+`flux2-klein/` files.
 
 ---
 
-## Operating it
+## opencode
 
-```bash
-ai-status              # every service: systemd state, container, ports
-ai-logs localai        # follow one service's logs (optional tail count)
-systemctl --user restart ollama.service
-```
+[opencode](https://opencode.ai) is the terminal agent pointed at these models.
+The role copies `files/opencode.json` into opencode's config directory and
+writes its API key to a file beside it. The config:
 
-An image update is a Renovate PR against `files/<name>.image`; after the merge,
-`--tags ai-stack` pulls it and restarts the stack. `ai_stack_state: absent`
-stops the stack and removes its units and commands, keeping the models;
-`purged` deletes those too.
+- points the `ai-stack` provider at `http://127.0.0.1:4000/v1`;
+- declares each model's context and whether it takes images, since opencode
+  otherwise assumes 200k tokens and image input for an unknown model;
+- makes the 128k gpt-oss the default, also for the agent that titles sessions;
+- denies every other provider, so the built-in cloud models stay out of the
+  picker (add an `allow` after the deny to let one in);
+- ends `permissions` with an `external_directory` rule that denies `*`, which
+  the role checks before installing ([SECURITY.md](SECURITY.md)).
 
----
-
-## Driving the local models: opencode
-
-[opencode](https://opencode.ai) is the terminal client used to point an agent
-at the models this stack serves.
-
-The role installs its config and an API key of its own. Two things have to
-hold:
-
-1. **The provider config** points at the gateway, `http://127.0.0.1:4000/v1`,
-   through opencode's built-in OpenAI-compatible package. Tracked as
-   `files/opencode.json` and copied into opencode's config directory; its
-   `apiKey` names a file the role writes next to the config. Each
-   model declares its context limit and whether it takes images: for a model
-   missing from its catalog opencode otherwise assumes 200k tokens and image
-   input, and would let a conversation outgrow what ollama loaded. `model`
-   makes the 128k gpt-oss the default for new sessions and for the hidden
-   agent that titles them, and `provider.use` policies deny every provider
-   but `ai-stack`, so opencode's built-in free cloud models never sit in the
-   picker next to the local ones. To let a cloud account in, add an `allow`
-   for its provider ID after the deny.
-2. **An `external_directory` rule that denies `*`** must be the last word in
-   `permissions`. opencode allows paths outside the project by default, so
-   without it a local model can read `~/.git-credentials` and print your token
-   — see [SECURITY.md](SECURITY.md). The role checks this before it installs
-   anything.
-
-Claude Code needs the same protection from its own side, in its own settings:
-the [agents role](../agents/README.md)'s credential guard.
-
-Ollama's own docs require **64k+ context** for opencode. Each model carries its
-context in its own parameters — 131072 tokens for opencode's
-`gpt-oss:20b-ggml-128k`, 65536 for gemma4 (see "Where `gpt-oss:20b-ggml` comes
-from") — and `opencode.json` declares the same limit for each.
-
-### Finding the binary
-
-Homebrew installs `opencode` where only an *interactive* profile looks, so a
-login shell — which is what `flatpak-spawn --host` gives you — reports it as
-missing. Call it by its full path from a script:
+From a script, call it by its full path, since Homebrew's bin is only on an
+interactive shell's PATH, and run it in the background rather than under a
+foreground `timeout`, which hangs it:
 
 ```bash
 /home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml-128k "…"
 ```
 
-Run it in the background rather than under `timeout` in the foreground, which
-hangs it until the timeout fires.
-
-opencode takes its project directory from `$PWD`, not from the directory it
-was started in. `flatpak-spawn --host` hands the host its own `$PWD`, which is
-`$HOME`, so opencode started that way treats the whole home directory as the
-project and the `external_directory` rule never applies. `host-exec` passes the
-caller's `$PWD` along; started any other way from a sandbox, `cd` in a host
-shell first (`flatpak-spawn --host sh -c 'cd … && opencode …'`).
-
-## Troubleshooting
-
-- **A model never responds; `ollama ps` / `/api/ps` stays empty while you
-  wait** → it's still loading, not "not working." Check
-  `ai-logs ollama` for `load_tensors: offloaded N/N layers to GPU`
-  (weights are on the GPU) vs. nothing after it for a long time (stuck in the
-  post-load init phase — see the GPU backend note above).
-- **`dmesg` shows `Out of memory: Killed process ... (llama-server)`** → the
-  model's memory footprint exceeded what the host had free at that moment.
-  Free up RAM, lower `OLLAMA_MAX_LOADED_MODELS`/`OLLAMA_NUM_PARALLEL`, or
-  accept that this model doesn't reliably fit this machine.
-- **Load reliably times out around `OLLAMA_LOAD_TIMEOUT`, GPU sits near-idle
-  the whole time (`gpu_busy_percent` in low single digits), `llama-server` in
-  uninterruptible sleep (`D` state)** → the host is short of RAM for this
-  model, not of VRAM. Free some, or move to the Vulkan image, which needs less
-  of it; this is what a `-rocm` image did here when the machine was smaller.
-- **`localai.service` exits immediately with `refusing to start: API bound to
-  public address`** → `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND` is missing from
-  `containers/localai/localai.env`. See the binding note above.
-- **A stray file in `containers/localai/models/` shows up in `/v1/models`** →
-  LocalAI treats that directory as its model registry, so it has no placeholder
-  file; the role creates the directory instead.
-- **AI-network has another subnet than `files/ai-network.network`** → the
-  network was created by hand. Move it as shown under "Prerequisites".
-- **Commands not found from inside a sandboxed shell** (e.g. a Flatpak'd
-  editor terminal) → run `podman` / `systemctl` on the host, prefixing with
-  the sandbox's host escape (e.g. `flatpak-spawn --host`).
+opencode takes its project from `$PWD`. `flatpak-spawn --host` starts it in
+`$HOME`, which makes the whole home the project and voids the
+`external_directory` rule; `host-exec` passes the caller's `$PWD`, or `cd`
+first in a host shell.
 
 ---
 
-## License
+## Troubleshooting
 
-[MIT](LICENSE).
+- **A model never answers, `ollama ps` stays empty** → it is still loading.
+  `ai-logs ollama` shows `load_tensors: offloaded N/N layers to GPU` once the
+  weights are on the GPU.
+- **A load times out with the GPU near idle and `llama-server` in `D` state,
+  or `dmesg` shows the OOM killer** → the host is short of RAM (not VRAM) for
+  this model. Free some, or lower `ai_stack_ollama_max_loaded_models` /
+  `ai_stack_ollama_num_parallel`. A model larger than VRAM and RAM together
+  never loads.
+- **`localai.service` exits with `refusing to start: API bound to public
+  address`** → `LOCALAI_ALLOW_INSECURE_PUBLIC_BIND` is missing from
+  `localai.env`; apply the role.
+- **A stray file in `containers/localai/models/` shows in `/v1/models`** →
+  LocalAI lists everything there; remove it.
+- **AI-network has another subnet than `files/ai-network.network`** → it was
+  created by hand, and an existing network is kept. Recreate it with every
+  container on it stopped:
+
+  ```bash
+  systemctl --user stop nginx ollama localai
+  podman network rm AI-network
+  systemctl --user restart ai-network-network.service   # creates it again
+  systemctl --user start ollama localai nginx
+  ```
+
+- **`podman` or `systemctl --user` missing or showing nothing** → the shell
+  is in a sandbox (a Flatpak editor's terminal); run them on the host
+  (`flatpak-spawn --host`, or the `host-exec` skill).

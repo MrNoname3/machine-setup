@@ -3,13 +3,10 @@
 Auto-unlock + automount for secondary data disks: LUKS2, unlocked at boot with
 a root-only keyfile, with a passphrase slot as the manual fallback.
 
-| Host | Disk | Inside LUKS | Found by | Keyfile | Mounted at |
-|---|---|---|---|---|---|
-| laptop-old | 500 GB HGST HDD | ext4 | `PARTLABEL=data-crypt` | `/etc/cryptsetup-keys.d/data.key` | `/mnt/data` |
-| desktop-bazzite | 2 TB Seagate HDD | btrfs | `PARTLABEL=data-crypt` | `/etc/cryptsetup-keys.d/data.key` | `/var/mnt/data` |
-| desktop-bazzite | 1 TB Toshiba HDD | btrfs | `PARTLABEL=spare-crypt` | `/etc/cryptsetup-keys.d/spare.key` | `/var/mnt/spare` |
-
-A host lists its disks in `storage_disks` (schema in `defaults/main.yml`). A GPT
+A host lists its disks in `storage_disks` in its host_vars (schema in
+`defaults/main.yml`): a disk `<name>` is found by its partition label,
+`<name>-crypt` by convention, and unlocked with
+`/etc/cryptsetup-keys.d/<name>.key` unless it names another keyfile. A GPT
 partition label identifies a disk without a machine identifier, so it can live
 in host_vars, and a reinstalled system finds the disk with no question asked.
 `/etc/cryptsetup-keys.d/<name>.key` is where systemd-cryptsetup looks for a key
@@ -19,8 +16,8 @@ encrypted too.
 The Ansible role is **non-destructive**: it only ensures the keyfile
 permissions, the `crypttab` auto-unlock entry, the mountpoint, the `fstab`
 line, and, where SELinux is enabled, the type of the disk's files
-(`storage_selinux_type`). It never partitions or formats a disk. It needs root, so on the desktop
-(no passwordless sudo) it runs only when asked:
+(`storage_selinux_type`). It never partitions or formats a disk. It needs
+root, so on `desktop-bazzite` (no passwordless sudo) it runs only when asked:
 
 ```sh
 ./scripts/apply.sh desktop-bazzite --tags storage -K

@@ -139,12 +139,8 @@ sudo amdgpu-tune performance # switch immediately
 
 `systemctl start amdgpu-tune@performance` does the same thing. Either way the
 change lasts until reboot, when the profile Ansible enabled comes back. To move
-the default permanently, change `amdgpu_active_profile` in host_vars and re-run
-the role:
-
-```
-./scripts/apply.sh desktop-bazzite --tags graphics -K
-```
+the default permanently, change `amdgpu_active_profile` in host_vars and
+[run the role](#running-the-role).
 
 Profiles are data (`/etc/amdgpu-tune/profiles.conf`, generated from
 `amdgpu_profiles`), so adding one is a host_vars edit, not a code change.

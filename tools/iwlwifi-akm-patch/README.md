@@ -8,7 +8,7 @@ card's firmware, so the driver, the kernel and `iw scan` never see it, while
 neighbouring networks with vendor-specific elements are listed. The firmware
 API the kernel loads is `iwlwifi-3160-17.ucode`, the newest the driver lists.
 
-[iwlwifi-akm-patch](iwlwifi-akm-patch) fixes that by moving one branch in the
+[iwlwifi-akm-patch.py](iwlwifi-akm-patch.py) fixes that by moving one branch in the
 firmware. Nothing from the firmware is in this directory — only the bytes it
 looks for and the hashes of the build it was tried on. Without the patch the
 alternative is a router that advertises four AKM suites at most.

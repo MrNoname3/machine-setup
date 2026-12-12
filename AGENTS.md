@@ -97,20 +97,11 @@ its secret-scan exceptions in `.secret-allow`.
 
 ## This repository
 
-Read only what the task needs:
-
-| For | Read |
-|---|---|
-| What the repository is, its layout, where to change what | [README.md](README.md) |
-| Installing a machine | [docs/install.md](docs/install.md) |
-| Running the playbook | [docs/apply.md](docs/apply.md) |
-| A role, a tool | its `README.md`, else the header of `defaults/main.yml` |
-| Open items and plans | `work/later.md` (untracked; search it, it is long) |
-
-The long documents (`roles/graphics`, `roles/appimages`, `roles/ci-runner`,
-`roles/ai-stack`, `tools/mmiotrace-live` and its subdirectories,
-`tools/gpu-tune`, `tools/mem-tune`) are reference material: search them for
-the section the task needs, do not read them whole.
+Read only what the task needs. [README.md](README.md) says which file
+answers what; open items and plans are in `work/later.md` (untracked, long:
+search it). A document longer than a screen or two is reference material:
+list its headings (`grep -n '^#' FILE`) and read the section the task needs,
+not the whole file.
 
 ## Publishing here
 

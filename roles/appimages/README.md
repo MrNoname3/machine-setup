@@ -46,8 +46,8 @@ invocation (so it can never report `changed=0`), and because it needs no
 
 Because the key is the *path*, `file:` in host_vars must match the filename Gear
 Lever actually gave the AppImage (it derives it from the AppImage's own desktop
-entry, lower-cased with `_`). A mismatch is silent: the config lands under a
-hash nothing looks up.
+entry, lower-cased with `_`). A mismatch writes a valid section under a hash
+nothing looks up.
 
 ## What silently drops the update source — re-run the role afterwards
 
@@ -69,14 +69,10 @@ The repair is to re-run the role:
 ./scripts/apply.sh desktop-bazzite --tags appimages -e ansible_become=false
 ```
 
-**The role checks its own work.** Writing the config is not proof that Gear Lever
-accepts it, so the last step asks (`--list-installed --json`) which manager it
-actually resolves for each declared app, and fails with an actionable message if
-an integrated app resolves no manager, a different one, or a different path than
-host_vars declares. That last check matters as much as the first: because the
-config is keyed by md5 of the AppImage's path, a `file:` value that has drifted
-from the name Gear Lever gave the file writes a perfectly valid section under a
-hash nothing ever reads — silent, and otherwise indistinguishable from working.
+**The role checks its own work.** Its last step asks Gear Lever
+(`--list-installed --json`) which manager and path it resolves for each
+declared app, and fails if an integrated app resolves no manager, another one,
+or another path than host_vars declares — the last catching a drifted `file:`.
 Apps that are not integrated yet are skipped, and reported separately.
 
 ## Launch environment
@@ -187,17 +183,14 @@ startup*. Everything else in Gear Lever's GSettings is at its schema default on
 this host (including `appimages-default-folder = ~/AppImages`), so there is
 nothing else to record.
 
-Note that the check only *notifies*; it never installs. Also worth knowing before
-enabling it: the notification carries an "Open Gear Lever" action and Gear Lever
-waits on it, so the fetch process lingers for up to its 10-minute expiry on every
-session start.
-
-Bazzite's `uupd` updates the system, Flatpaks, brew and distroboxes only, and
-takes no hooks, so AppImages get their own timer:
+The check only *notifies*; it never installs. Its notification carries an
+"Open Gear Lever" action that Gear Lever waits on, so the fetch process
+lingers for up to its 10-minute expiry on every session start.
 
 ## Checking and applying updates
 
-A user timer (`appimage-update.timer`, on while `appimages_auto_update` is true)
+Bazzite's `uupd` does not update AppImages and takes no hooks, so they get
+their own: a user timer (`appimage-update.timer`, on while `appimages_auto_update` is true)
 runs `~/.local/bin/appimage-update` half an hour after login, then about once a
 day, at a random point within an hour. It skips the run while Gear Lever's window
 is open, since the GUI and the CLI write the same config file, and updates each

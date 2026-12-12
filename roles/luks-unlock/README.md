@@ -16,8 +16,8 @@ authorizes.
 - Sets `ip=dhcp` on the kernel command line (the documented dropbear-initramfs
   method) and rebuilds the initramfs/grub via handlers. The NIC driver needs no
   special handling — the stock initramfs (`MODULES=most`) already carries it.
-- Cleans up a legacy force-load of USB-ethernet drivers left over from an
-  adapter that is no longer part of the machine.
+- Removes a force-load of USB-ethernet drivers from the initramfs, which an
+  earlier setup added.
 
 External dependency (values not in this repo): a **DHCP reservation on the
 router** pins the machine's address, so the initramfs and the booted system get
@@ -71,8 +71,5 @@ run another command in the initramfs, override the unlock:
 ## Scope notes
 
 - Wired ethernet only — Wi-Fi in an initramfs is not practical.
-- The secondary data HDD is **not** this role's job: it auto-unlocks *after*
-  root is open, via a keyfile on the encrypted root (see `roles/storage/`).
-- A home-only pendrive-keyfile unlock for the root (crypttab `passdev`
-  keyscript) was considered and is parked — passphrase + dropbear cover the
-  current needs.
+- Data disks are **not** this role's job: they unlock *after* root is open,
+  with a keyfile on the encrypted root ([storage](../storage/README.md)).

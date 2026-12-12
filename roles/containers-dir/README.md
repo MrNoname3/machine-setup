@@ -7,7 +7,7 @@ repository of its own, so what the services change stays visible and
 reversible without their data or secrets reaching the public repository. A
 plain `git clean -fdx` in the checkout leaves a nested repository alone.
 
-The service roles (`ci-runner`) import this role. It creates the directory
+The service roles (`ci-runner`, `ai-stack`) import this role. It creates the directory
 and the repository, commits what the services changed since the last run as
 `service changes`, and after a role deployed, commits the result as
 `deployed machine-setup@<revision>`.

@@ -6,8 +6,8 @@ saves, KWin's configuration. When those small writes queue behind the big
 ones, windows grey out and the pointer stops. These scripts reproduce that
 and measure it.
 
-[run.sh](run.sh) starts job-like containers (three by default, from the CI
-runner's job image) that write in parallel, and meanwhile measures, from
+[run.sh](run.sh) starts job-like containers (`IOTEST_JOBS`, three by
+default) that write in parallel, and meanwhile measures, from
 `app.slice` where the desktop's applications run:
 
 - a 4 KiB write + `fsync` every 100 ms on the measured filesystem,

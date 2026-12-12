@@ -12,7 +12,8 @@ steps around it are written down in [docs/install.md](docs/install.md).
 | Installing a machine, bootstrap, first run, manual follow-ups | [docs/install.md](docs/install.md) |
 | Running the playbook: per OS, root, dry run, tags, machine-local values | [docs/apply.md](docs/apply.md) |
 | A host's hardware, roles and settings | `host_vars/<host>/main.yml` (its header) |
-| What a role does and its variables | the role's `README.md` if it has one, else its `defaults/main.yml` |
+| What a role does and its variables | the role's `README.md` if it has one, else the header of its `defaults/main.yml`, else of its `tasks/main.yml` |
+| Open items and plans | `work/later.md` (untracked) |
 | A tool outside the playbook | `tools/<tool>/README.md` |
 
 ## Hosts

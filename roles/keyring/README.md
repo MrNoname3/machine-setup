@@ -6,12 +6,12 @@ the point. On disk there are only `.pub` files, and `~/.ssh/config` points
 `IdentityFile` at those (`IdentitiesOnly yes` is global), so nothing usable is
 lying around.
 
-Both hosts get the same user-visible outcome via OS-appropriate mechanisms:
+Each OS gets the same outcome its own way:
 
-| Host | KeePassXC | Agent it feeds |
+| OS | KeePassXC | Agent it feeds |
 |------|-----------|----------------|
-| desktop (Bazzite/KDE) | flatpak | per-user systemd `ssh-agent.socket` (`SSH_AUTH_SOCK` pinned into the sandbox via a flatpak override) |
-| laptop (Mint/Cinnamon) | native apt | the system's own gnome-keyring agent chain, untouched — plus one drop-in (below) |
+| Bazzite (KDE) | flatpak | per-user systemd `ssh-agent.socket` (`SSH_AUTH_SOCK` pinned into the sandbox via a flatpak override) |
+| Mint (Cinnamon) | native apt | the system's own gnome-keyring agent chain, untouched — plus one drop-in (below) |
 
 ## What the role does
 

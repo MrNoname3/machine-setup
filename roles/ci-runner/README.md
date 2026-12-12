@@ -6,10 +6,8 @@ and starts on its own. A host runs one when `ci-runner` is in its
 `roles_enabled`; its limits are in its `host_vars`.
 
 The runner uses a **pull model**: it long-polls the server over gRPC (outbound
-only), so it works behind NAT/firewall with no inbound port. If the machine is
-off when a job is pushed, the job simply queues on the server and runs once the
-machine is back and the runner reconnects. Several runners serve the same
-label, and the server hands each job to whichever is free.
+only), so it needs no inbound port. Several runners serve the same label, and
+the server hands each job to whichever is free.
 
 ---
 
@@ -82,13 +80,8 @@ ci_runner_job_memory: 2g   ci_runner_job_cpus: "1.5"   ci_runner_capacity: 1
 ci_runner_job_memory: 2g   ci_runner_job_cpus: "2"     ci_runner_capacity: 2-4
 ```
 
-The desktop profile was recalibrated from a live measurement (`podman stats`
-during real CI runs, not a guess): a native-firmware build job (PlatformIO,
-the heaviest workload measured) peaked around 1.3GB RAM and under 2 CPUs, so
-`2g`/`2` leaves comfortable headroom without reserving 4g/4 CPUs a job never
-actually uses. Since the cap is a ceiling (see below), it's cheap to start
-generous and size the capacity to the host's core count once you've watched a
-real run or two.
+The heaviest job measured (a PlatformIO firmware build) peaked around 1.3 GB
+and under 2 CPUs, so `2g`/`2` leaves headroom.
 
 **Measure before changing them.** Start a representative heavy workflow with
 `workflow_dispatch`, sample `podman stats --no-stream` for the
@@ -185,14 +178,11 @@ With `force_pull`, every job re-pulls `:26.04`, so a new push reaches the next
 job by itself. To go back, point `ci_runner_job_image` at an older
 `:26.04-<date>-<run number>`.
 
-An image carrying the label `gitea-act-runner.job-image=true` is kept to its
-newest copy: `gitea-runner-cleanup` removes the older untagged images of the
-same repository. A tagged one stays, so an older `:26.04-<date>-<run number>` gone
-back to is kept until the containers role's image tidy replaces it, or you
-remove it with `podman rmi`. The job image carries the label, and an image a
-workflow builds `FROM` it inherits it: such an image is pulled by digest, so a
-run never leaves it tagged, and without the label its old copies would pile
-up.
+The job image carries the label `gitea-act-runner.job-image=true`, and an
+image a workflow builds `FROM` it inherits it. `gitea-runner-cleanup` keeps
+only the newest untagged copy of such an image ([Reboot](#reboot--machine-off-behavior));
+a tagged one, such as an older `:26.04-<date>-<run number>` gone back to,
+stays until the containers role's image tidy replaces it.
 
 ---
 
@@ -252,9 +242,8 @@ picked up on both platforms.
 
 ### `actions/cache` on a self-hosted runner
 
-The runner's built-in cache server serves the **v2** cache API (`cache.v2`, on
-by default) next to the legacy v1 one, so the stock `actions/cache@v4+` and
-`actions/upload-artifact@v4` work as they do on github.com. Entries live on the
+The runner's built-in cache server serves the **v2** cache API, so the stock
+`actions/cache@v4+` and `actions/upload-artifact@v4` work as on github.com. Entries live on the
 `gitea-runner-cache` volume; the runner drops those left unused and caps each
 repository's share (`cache.retention`, `cache.repo_size_limit`) and the whole
 cache (`cache.size_limit`), and it sheds entries to keep the free-space floor of
@@ -265,12 +254,6 @@ Jobs reach that server because they run on the runner's own network
 (`container.network: gitea-runner`, created by `gitea-runner.network`). Jobs
 running at the same time share it, so they can reach each other, and two of
 them with a `services:` container of the same name both answer to that name.
-
-The older `gitea/act_runner` (0.x) speaks **v1 only**: there the save step of
-`actions/cache@v4.2+` 404s in the "cleanup" phase and fails the job. On such a
-runner, gate the cache step to github.com
-(`if: ${{ github.server_url == 'https://github.com' }}`) or pin
-`actions/cache@v3`.
 
 ---
 
@@ -295,8 +278,8 @@ runner is down.
 - **Jobs `skipped`** → the workflow guard still restricts to github.com, or
   `runs-on:` does not match the runner label.
 - **Job fails at "cleanup" after building fine** → a runner whose cache server
-  speaks v1 only (the old `gitea/act_runner` 0.x); see the `actions/cache`
-  section above.
+  speaks v1 only (the old `gitea/act_runner` 0.x): pin `actions/cache@v3`
+  there.
 - **Every job fails at the first `uses:` step, log shows `failed to copy
   content to container: ... path escapes from parent`** → a Podman/Buildah
   regression, not a config issue: recent Buildah versions refuse to copy an
