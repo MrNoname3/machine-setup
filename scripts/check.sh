@@ -33,9 +33,6 @@ done)
 "${VENV}/bin/pyright" "${bare_python[@]}"
 echo "OK (${#bare_python[@]} scripts)"
 
-# The rendered templates are checked outside the repository, where its
-# .shellcheckrc is not found.
-export SHELLCHECK_OPTS="--rcfile=${PWD}/.shellcheckrc"
 gate_shellcheck
 gate_secret_scan
 
