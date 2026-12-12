@@ -1,0 +1,54 @@
+log:
+  level: info
+
+runner:
+  # The .runner registration state persists in the /data volume.
+  file: .runner
+  # capacity + container.options below are rendered per-machine by
+  # scripts/setup.sh from the CI_* values in runner.env. Do NOT edit the
+  # generated config.yaml by hand — it is gitignored and overwritten on setup;
+  # edit this template (config.yaml.template) or runner.env instead.
+  capacity: __CI_RUNNER_CAPACITY__
+  timeout: 3h
+  labels:
+    # label -> image. The label (left of the first colon) MUST match the
+    # workflow's `runs-on:`. ubuntu-latest's image is CI_JOB_IMAGE in
+    # runner.env, rendered by scripts/setup.sh; every image has to bring node,
+    # which runs the JavaScript actions inside the job container.
+    - "ubuntu-latest:docker://__CI_JOB_IMAGE__"
+
+cache:
+  enabled: true
+  # The gitea-runner-cache volume (see gitea-runner.container). The runner's
+  # default is a directory inside the container, emptied by every restart.
+  dir: /cache
+  # Caps the whole cache, on top of the runner's own per-repository limit and
+  # its expiry of entries left unused (cache.retention).
+  size_limit: 5GB
+
+container:
+  # The runner's own network (gitea-runner.network): a job reaches the
+  # runner's cache server only on a network the runner container is also on.
+  network: "gitea-runner"
+  privileged: false
+  # Re-pull the job image before every job, so a moved tag (the job image's
+  # :26.04) reaches the next job by itself. The runner's own default is false.
+  force_pull: true
+  # Per-job resource limits (memory / CPU) rendered from runner.env. Empty
+  # string = no limit. These flags are passed to `podman create` for every job
+  # container. Job containers are started via the host podman socket, so they
+  # are SIBLINGS of the runner container — limiting the runner's own cgroup
+  # would NOT cap them; this is the knob that does.
+  options: "__CI_CONTAINER_OPTIONS__"
+  valid_volumes: []
+  # "-": auto-detect the docker/podman host, but do NOT bind-mount the socket
+  # into job containers. Without this, rootless podman tries to
+  # `mkdir /var/run/docker.sock` on the host -> "permission denied" and every
+  # job fails before its container starts.
+  docker_host: "-"
+
+health_check:
+  # Stop taking jobs while the disk holding the podman storage has less than
+  # this much free, and keep the cache from filling the disk past it.
+  enabled: true
+  min_free_disk_space_mb: 8192

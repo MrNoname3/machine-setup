@@ -1,0 +1,50 @@
+# Podman Quadlet unit for the Gitea Actions runner.
+#
+# NOTE: __CI_RUNNER_DIR__ is a placeholder. Do NOT copy this file directly into
+# ~/.config/containers/systemd/. Run `scripts/setup.sh`, which substitutes the
+# repo's absolute path and installs the processed unit. See README.md.
+
+[Unit]
+Description=Gitea Actions runner (gitea/runner)
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# Pinned to a version (not :latest) so Renovate can propose updates via a PR;
+# apply a bump with `git pull && ./scripts/setup.sh`. This PR flow is the single
+# update path — we deliberately do NOT set `AutoUpdate=registry`, which would fight
+# the pin and the Renovate-controlled flow (and silently move the runner version
+# out from under the committed config). See renovate.json.
+Image=docker.io/gitea/runner:6.2.0
+ContainerName=gitea-runner
+# The jobs run on this network too (container.network in config.yaml); that is
+# how they reach the runner's cache server.
+Network=gitea-runner.network
+EnvironmentFile=__CI_RUNNER_DIR__/runner.env
+Volume=__CI_RUNNER_DIR__/config.yaml:/config.yaml:ro
+Volume=__CI_RUNNER_DIR__/data:/data
+# The actions cache, on a named volume so it outlives the container, which is
+# removed on every stop. `scripts/uninstall.sh --purge` deletes it.
+Volume=gitea-runner-cache:/cache
+# Give the runner the host's rootless podman socket so it can start job
+# containers. %t = XDG_RUNTIME_DIR (portable across machines/users).
+Volume=%t/podman/podman.sock:/var/run/docker.sock
+# Needed on SELinux systems so the container may access the mounted socket.
+# Harmless on non-SELinux hosts.
+SecurityLabelDisable=true
+
+[Service]
+# Removes the containers and volumes of jobs a shutdown cut off; the leading
+# `-` keeps a failed cleanup from blocking the start.
+ExecStartPre=-__CI_RUNNER_DIR__/scripts/cleanup.sh
+# At boot the runner can start before the host's network is up.
+ExecStartPre=-__CI_RUNNER_DIR__/scripts/wait-for-gitea.sh
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>MrNoname3/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "The job image's base images update together on the first of the month: each update rebuilds the image",
+      "matchFileNames": [
+        "job-image.Containerfile"
+      ],
+      "groupName": "job image",
+      "schedule": [
+        "* * 1 * *"
+      ]
+    },
+    {
+      "description": "The job image's node stays on the major line GitHub runs JavaScript actions with (their runs.using); raise it when GitHub moves on",
+      "matchFileNames": [
+        "job-image.Containerfile"
+      ],
+      "matchDepNames": [
+        "docker.io/library/node"
+      ],
+      "allowedVersions": "<25"
+    }
+  ]
+}

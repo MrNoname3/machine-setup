@@ -1,0 +1,36 @@
+# The job image the ubuntu-latest label runs: Ubuntu 26.04, as GitHub's own
+# ubuntu-latest is, with what workflows expect to find there and nothing more.
+# Node runs the JavaScript actions, which the runner executes with the job
+# container's node; setup-python reads the release with lsb_release and installs
+# into the tool cache; actions/cache compresses with zstd. Anything else a
+# workflow needs it installs itself with apt-get, as root. python3.15 comes from
+# the deadsnakes PPA (deadsnakes.sources), next to Ubuntu's python3, which
+# Ubuntu's own tools need. A workflow that wants more in an image of its own
+# builds it FROM this one, so the runners keep the layers below once.
+# .github/workflows/job-image.yml builds and pushes it.
+
+FROM docker.io/library/node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node
+
+FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+# scripts/cleanup.sh keeps the newest image carrying this label and removes the
+# older untagged ones once no container uses them.
+LABEL gitea-act-runner.job-image="true"
+# Otherwise the base image's title and description show for this one.
+LABEL org.opencontainers.image.title="act-ubuntu" \
+      org.opencontainers.image.description="Job image for Gitea Actions runners: Ubuntu 26.04 with node for JavaScript actions and Python 3.15"
+COPY deadsnakes.sources /etc/apt/deadsnakes.sources
+# The PPA is served over https, so it goes live once ca-certificates is in.
+# upgrade: a rebuild also brings the base image's own packages up to date, not
+# only the ones installed here.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates \
+ && mv /etc/apt/deadsnakes.sources /etc/apt/sources.list.d/ \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl git jq lsb-release python3 python3-venv python3.15 python3.15-venv \
+      sudo unzip xz-utils zstd \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/hostedtoolcache
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+ENV ImageOS=ubuntu26 AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache RUNNER_TOOL_CACHE=/opt/hostedtoolcache
