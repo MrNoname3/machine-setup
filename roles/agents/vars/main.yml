@@ -6,13 +6,8 @@ agents_skill_commands:
   - host-exec/host-exec
   - scratch/scratch
 
-# The files the agents read their global instructions from, and the markers of
-# the block of rules in them; agents_old_rules_markers are those of the
-# install script the role replaced, whose block it removes.
+# The files the agents read their global instructions from.
 agents_rules_files:
   - "/home/{{ primary_user }}/.claude/CLAUDE.md"
   - "/home/{{ primary_user }}/.config/opencode/AGENTS.md"
   - "/home/{{ primary_user }}/.codex/AGENTS.md"
-agents_old_rules_markers:
-  begin: "<!-- BEGIN ai-stack agent rules — managed by scripts/install-agent-rules.sh -->"
-  end: "<!-- END ai-stack agent rules -->"

@@ -48,16 +48,6 @@
         force: true
       loop: "{{ agents_skill_commands }}"
 
-    - name: Remove the block of rules the install script wrote
-      ansible.builtin.blockinfile:
-        path: "{{ item }}"
-        marker: "{mark}"
-        marker_begin: "{{ agents_old_rules_markers.begin }}"
-        marker_end: "{{ agents_old_rules_markers.end }}"
-        state: absent
-      loop: "{{ agents_rules_files }}"
-      failed_when: false # no file yet is fine
-
     # The rules are about the machine, not one repository, so they go into
     # each agent's global instructions, at the top; the rest of each file is
     # the user's.
