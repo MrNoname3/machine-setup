@@ -5,9 +5,9 @@ measuring what they are worth, and proving the result rather than assuming it.
 
 These are **study tools**, not a runtime configuration. They produce the numbers;
 the `graphics` role turns a chosen result into a permanent, reproducible setup.
-See [`roles/graphics/README.md`](../../roles/graphics/README.md) for the
-conclusions this set produced on the RX 9070 XT, and for how to make a result
-stick across reboots.
+[rx9070xt.md](rx9070xt.md) holds what it found on the RX 9070 XT;
+[`roles/graphics/README.md`](../../roles/graphics/README.md) how a result is
+made to stick across reboots.
 
 Nothing here is card-specific. The device, the hwmon node and the driver's
 accepted ranges are all resolved at runtime, and comparisons are made against a

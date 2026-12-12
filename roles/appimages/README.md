@@ -10,51 +10,13 @@ That last part is what this role manages. The app *set* is recorded in
 `host_vars/<host>/main.yml`; the binaries themselves are not in git (they are
 hundreds of MB each) and are integrated once by hand — see below.
 
-## Why this role exists: updates had silently stopped working
+## Why the role writes the update sources
 
-Gear Lever 4.x moved per-app update settings out of `apps.json` (v1) into
-`gearlever.conf` (v2), with a one-shot migration on first start. The migration
-reads the old manager name from the wrong key:
-
-```python
-# main.py, migrate_to_v2_config()
-update_url_manager = app_conf.get('manager', None)   # apps.json stores it as
-                                                     # 'update_url_manager'
-if update_url_manager:                               # -> always None, never runs
-    ...
-    update_manager.migrate_v2()                      # -> never called
-```
-
-So the migration wrote only `{'website': ...}` for each app and **dropped every
-update source**. The app's own log shows it happening, in one second:
-
-```
-17:14:39 INFO Setting app config for MQTT Explorer (app.<md5>): {'website': ''}
-17:14:39 INFO Setting app config for Logic (app.<md5>):         {'website': ''}
-17:14:39 INFO Setting app config for LM-Studio (app.<md5>):     {'website': ''}
-17:14:39 INFO Setting app config for FlightCore (app.<md5>):    {'website': ''}
----- Application startup | version 4.5.3
-```
-
-(The real log prints the full md5 of each AppImage's absolute path. Those hashes
-are derived from `/home/<user>/…`, so they are elided here — this repo is public.)
-
-The failure is quiet by design: with no `manager` key Gear Lever falls back to
-the AppImage's *embedded* update info (`.upd_info`, which none of these four
-have) and then simply lists the app as `UpdatesNotAvailable` — indistinguishable
-from "no update source was ever configured".
-
-```sh
-flatpak run it.mijorus.gearlever --list-installed   # before: all UpdatesNotAvailable
-```
-
-A second, independent breakage hit **LM Studio**: `apps.json` is keyed by
-base64 of the app name, and its entry was written as `LM Studio` while the
-integrated app is named `LM-Studio`. Even a correct migration would have missed
-it, so its URL had to be re-entered rather than recovered.
-
-The role rewrites those sections from host_vars, so the state is reproducible
-and a future migration bug is a `./scripts/apply.sh` away from being fixed.
+Gear Lever 4.x's one-shot migration from `apps.json` to `gearlever.conf` reads
+the manager from the wrong key and drops every app's update source; the app
+then shows `UpdatesNotAvailable`, indistinguishable from never having had one.
+The role writes those sections from host_vars, so a lost source is one
+`./scripts/apply.sh` away from restored.
 
 ## How the config is written
 
@@ -80,8 +42,7 @@ flatpak run it.mijorus.gearlever --set-update-source ~/AppImages/flightcore.appi
 
 `ini_file` is used instead because the CLI rewrites the whole section on every
 invocation (so it can never report `changed=0`), and because it needs no
-`flatpak run` per app. Both produce byte-identical keys — this was verified by
-writing the config with the CLI first and diffing.
+`flatpak run` per app; both write the same keys.
 
 Because the key is the *path*, `file:` in host_vars must match the filename Gear
 Lever actually gave the AppImage (it derives it from the AppImage's own desktop
@@ -98,22 +59,11 @@ and calls:
 self.uninstall(el, remove_configuration=False)
 ```
 
-but that argument is **dead code**: `uninstall()` ends with an unconditional
-`Config.delete_app_config(el)` + `Config.delete_app_update_config(el)`, and
-`delete_app_config` removes the `.update_manager` section too. The re-install that
-follows restores only `[app.<md5>]`, never the update source. So the app goes back
-to `UpdatesNotAvailable` — the same silent failure mode as the migration bug.
+but `uninstall()` deletes the `.update_manager` section regardless, and the
+re-install restores only `[app.<md5>]`. Ordinary updates, in the GUI or the
+CLI, keep the config.
 
-Verified from the log: Logic lost its section at 15:32:54 on 2026-07-26, right
-after `Reloading metadata for …/logic.appimage`.
-
-**Ordinary updates are fine.** In the same session both Logic (2.4.44 → 2.4.45)
-and LM Studio (0.4.7+4 → 0.4.20+1) updated without touching their config —
-no `uninstall` in the log for either. The GUI's update path does contain an
-`uninstall(old_version)` call, but it did not fire here, so updating through the
-GUI is not the thing to avoid. There is no need to prefer the CLI for safety.
-
-Either way the repair is the same — re-run the role and it puts everything back:
+The repair is to re-run the role:
 
 ```sh
 ./scripts/apply.sh desktop-bazzite --tags appimages -e ansible_become=false
@@ -180,15 +130,7 @@ permanently up to date.
   `/releases/latest` returns 0.3.5 and Gear Lever would offer a **downgrade**.
 - When a glob matches several assets (MQTT Explorer publishes arm64 and armv7l
   AppImages under the same pattern), Gear Lever drops the ones whose names look
-  like another architecture and keeps the plain x86_64 build. Verified in its log:
-
-  ```
-  found 3 possible file targets
-   - MQTT-Explorer-0.4.0-beta.6-arm64.AppImage
-   - MQTT-Explorer-0.4.0-beta.6-armv7l.AppImage
-   - MQTT-Explorer-0.4.0-beta.6.AppImage
-  found possible target: MQTT-Explorer-0.4.0-beta.6.AppImage
-  ```
+  like another architecture and keeps the plain x86_64 build.
 
 Other managers Gear Lever supports, if an app ever needs one:
 `GitlabUpdater`, `CodebergUpdater`, `ForgejoUpdater`, `FTPUpdater`.
@@ -250,18 +192,8 @@ enabling it: the notification carries an "Open Gear Lever" action and Gear Lever
 waits on it, so the fetch process lingers for up to its 10-minute expiry on every
 session start.
 
-### Why Bazzite's automatic updater does not cover these
-
-Asked and answered, so it does not need re-deriving: `uupd` (the `ublue-update`
-successor, `uupd.timer`, daily 04:00, `Persistent=true`) has exactly four
-modules — `system` (bootc/rpm-ostree), `flatpak` (system *and* per-user), `brew`
-and `distrobox`. **There is no AppImage module**, and `uupd` is a fixed-module Go
-binary whose config schema only accepts `disable` plus binary paths, so unlike its
-predecessor's TOML it takes no custom hooks or user scripts. AppImages sit outside
-every package manager by design — which is exactly why Gear Lever exists, and why
-their update sources could go missing without anything noticing.
-
-So the role brings its own: see the next section.
+Bazzite's `uupd` updates the system, Flatpaks, brew and distroboxes only, and
+takes no hooks, so AppImages get their own timer:
 
 ## Checking and applying updates
 

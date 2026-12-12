@@ -98,7 +98,7 @@ enhanced-h264ify extension.
 
 ---
 
-## What this does
+## Radeon RX 9070 XT
 
 The card is a factory-overclocked RX 9070 XT (ASUS, subsystem `1043:061a`,
 16 GB Hynix, stock board power 317 W against a 304 W reference). At full load it
@@ -128,8 +128,8 @@ ships it. The role sets this with `rpm-ostree kargs --append-if-missing`.
 
 ## Choosing a profile
 
-Seven profiles ship on this machine; what each one is worth is in the power-cap
-table under [The measurements](#power-cap-all-at-100-mv).
+Seven profiles ship on this machine; what each one is worth is in
+[The profiles](#the-profiles).
 
 ```
 amdgpu-tune --list           # profiles and their settings
@@ -149,72 +149,11 @@ the role:
 Profiles are data (`/etc/amdgpu-tune/profiles.conf`, generated from
 `amdgpu_profiles`), so adding one is a host_vars edit, not a code change.
 
-## The measurements
+## The profiles
 
-Produced with [`tools/gpu-tune/`](../../tools/gpu-tune/README.md), which
-documents the full procedure and can reproduce all of it on any amdgpu card. The
-short version:
-
-```
-./od-discover.sh                        # what the driver actually exposes
-./bench.sh baseline-stock 4             # reference + measurement noise
-SUDO_ASKPASS=/usr/bin/ksshaskpass sudo -A ./amdgpu-tuned.sh &
-./sweep.sh 20 -200 2                    # undervolt sweep
-./validate.sh -100 4 300000             # long-form validation
-./capsweep.sh -100 300 280 260 240 221  # the speed/heat exchange rate
-```
-
-Benchmark: FurMark 2 Vulkan (`furmark-vk`), 1920x1080, no vsync, 60 s runs, each
-preceded by a cooldown to 50 °C junction so no run starts on a hotter card than
-the one it is compared against. First run of every set discarded as warm-up.
-
-Repeatability was established before anything was tuned: **0.11% standard
-deviation, 0.24% range** over three runs. That is what makes a 2% difference
-meaningful and a 0.3% difference noise.
-
-Re-measure before copying any of this to another card: the stable undervolt is a
-property of the individual chip, and the useful cap depends on where that chip's
-frequency curve flattens.
-
-### Voltage offset
-
-| offset | score | vs stock | core clock | measured vddgfx |
-|-------:|------:|---------:|-----------:|----------------:|
-|   0 mV | 22080 |        — |  2338 MHz | 801 mV |
-| −20 mV | 22595 |   +2.33% |  2410 MHz | 797 mV |
-| −60 mV | 23524 |   +6.54% |  2509 MHz | 780 mV |
-| −100 mV | 24208 |  **+9.64%** | 2591 MHz | **767 mV** |
-| −140 mV | 24281 |   +9.97% |  2602 MHz | 766 mV |
-| −160 mV | 24274 |   +9.94% |  2602 MHz | 766 mV |
-| −180 mV |     — | **GPU hang** | — | — |
-
-`-180 mV` produced `ring gfx_0.0.0 timeout` followed by a successful GPU reset —
-the machine recovered on its own.
-
-**The measured voltage does not drop by the offset.** −160 mV of offset moves the
-actual voltage by 35 mV. The offset shifts the *V/f curve*, not the operating
-point: the card is power-bound, so it spends the freed budget on clocks, and the
-higher clock claims most of the voltage back. Note that the power column of every
-one of these runs sits at the 317 W cap. At −100 mV the card runs 2591 MHz at
-767 mV — a point that would need ~867 mV on the stock curve, and a clock it could
-therefore never reach within 317 W. What lowers voltage is the cap, not the
-offset: at −100 mV throughout, 767 mV at a 317 W cap, 750 mV at 280 W, 728 mV at
-221 W. `efficient`'s 750 mV comes from its cap, not from its undervolt.
-
-**Why −100 mV and not −160.** The clock stops responding at about −100: steps
-before it gain 40–52 MHz each, the two after gain 7 MHz and 4 MHz. The card is no
-longer voltage-limited there, it has hit a frequency ceiling, so a deeper
-undervolt buys nothing but a smaller margin to the hang at −180. −100 mV captures
-97% of the available gain with twice the safety margin of −140. The generic "last
-stable minus one step" rule would have picked −140; the shape of the curve says
-otherwise, and the curve wins.
-
-Validated at −100 mV over 4 × 5 minutes of continuous load: clean kernel log, no
-artifacts, 0.03% score spread, 367.0 → 401.7 fps.
-
-### Power cap (all at −100 mV)
-
-This is also the profile list — each row is a shipped profile, all at −100 mV:
+Each a −100 mV offset with a power cap, measured with FurMark 2 Vulkan at
+1080p ([tools/gpu-tune/rx9070xt.md](../../tools/gpu-tune/rx9070xt.md) has the
+measurements and why −100 mV):
 
 | profile | cap | fps | vs stock | junction | VRAM | fan |
 |---------|----:|----:|---------:|---------:|-----:|----:|
@@ -233,51 +172,6 @@ diagnosing something unrelated.
 660 rpm quieter. Efficiency improves monotonically downwards (1.27 → 1.41 fps/W),
 which is another way of saying the card ships tuned to the wasteful end of its
 own curve.
-
-### Fan — a measured dead end
-
-VRAM sat at 88–90 °C throughout the power sweep, barely moving across a 95 W
-range, so the memory looked airflow-bound. It is not. Raising
-`acoustic_target_rpm_threshold` from 1000 to 2200 (1929 → 2480 rpm actual)
-changed VRAM temperature by **zero degrees** at every step. Junction drops 83 →
-81 °C on the first step and then stops. Lowering `fan_target_temperature` from
-76 to 70 did nothing either.
-
-The limit is the thermal path from the memory dies to the heatsink, not the
-volume of air, and no software setting reaches it. 88 °C is comfortably inside
-GDDR6 spec, so this is a closed question rather than an open problem. **The stock
-fan curve is left alone**, and no profile sets fan values.
-
-## The trap that cost a whole measurement round
-<!-- Kept here as well as in tools/gpu-tune: this one dictates the order of
-     writes in amdgpu-tune, so it belongs next to the code it constrains. -->
-
-
-Writing the reset/commit pair (`r` then `c`) to anything under
-`gpu_od/fan_ctrl/` **silently drops an already-applied voltage offset** — while
-`pp_od_clk_voltage` keeps *reporting* the offset as though it were still in
-effect. The first fan sweep interleaved fan resets with measurements and
-produced 348 fps readings that looked like a real effect; the card was actually
-running at 776 mV instead of 749 mV with the undervolt quietly gone.
-
-Two consequences, both baked into `amdgpu-tune`:
-
-1. **Order matters.** Fan settings must be applied *before* the voltage offset,
-   never after. The script applies the cap first and the offset last for this
-   reason, even though no profile currently touches the fan.
-2. **The reported offset is not evidence.** The only trustworthy check is the
-   *measured* core voltage under load (`hwmon/in0_input`): ~801 mV at stock,
-   750–765 mV at −100 mV. `amdgpu-tune --status` prints it, with the caveat that
-   it only means anything while the GPU is busy.
-
-## What is not achievable here
-
-**Idle power and idle VRAM temperature.** Idle draw is ~28 W and the memory sits
-at 62 °C with the fans stopped, and neither responds to any of this. The GFX
-domain is mostly powered off at idle (GFXOFF), so there is nothing to undervolt,
-and the memory clock never leaves its 456 MHz idle state — 734 samples at both
-60 Hz and 75 Hz confirmed the display mode is not what pins it. Tuning does not
-touch idle behaviour on this card; do not re-investigate.
 
 ## Reverting
 

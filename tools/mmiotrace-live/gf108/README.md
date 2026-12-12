@@ -333,15 +333,6 @@ without trouble.
   skips that divider for domains above 2, and so reports 1620 × 37 / 14 =
   4281 MHz for domain 7.
 
-Still open:
-
-- What `0x13d834` does, which every `0x3a` wait follows.
-- Which ramcfg flag each high-speed register follows, and the meaning of those
-  bits.
-- Traces from other GF108 and GF119 boards, which the live ISO and
-  [trace-clocks.sh](../trace-clocks.sh) can take; only what is decoded from them
-  may be shared.
-
 nouveau's level choice stays manual: it has no governor that follows the load.
 On this Optimus laptop the GPU is off whenever nothing renders on it, so a
 fixed `0f` behaves much like the 390 driver under load.
