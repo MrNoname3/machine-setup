@@ -97,4 +97,22 @@ carries for the build alone; no host adds that one.
 The uploads are signed with the OpenPGP key
 `EF66147B218C737F9D35DFC518E1A4A55AAF217D`, which lives in the desktop's
 `~/.gnupg`, with its passphrase in KeePassXC; the container signs through the
-host's gpg-agent.
+host's gpg-agent. pinentry gives up after about a minute, so have the
+passphrase at hand before `upload`.
+
+Running it:
+
+- **Keep the out-dir.** `upload` skips the source packages the out-dir records
+  as uploaded (their `.ppa.upload` files); a fresh directory uploads the
+  unchanged packages again, which Launchpad rejects by email. The out-dir must
+  lie inside the checkout, which has to be on main.
+- **Wait for the binaries.** Launchpad publishes a finished build up to about an
+  hour later; switch a host only once the package is in the archive's index.
+- **Pin build dependencies by version.** A build that starts before a
+  build-deps package is published takes Ubuntu's older one instead.
+- **Try a build without installing it:** fetch the `.deb` from the PPA's
+  `pool/`, unpack it with `dpkg-deb -x`, and point `LD_LIBRARY_PATH` (and
+  `LIBVA_DRIVERS_PATH` for a video driver) at it.
+- The packages are native: the patches are applied in the source tree, with no
+  `debian/patches`, so check an upload by comparing its files with the tested
+  tree.

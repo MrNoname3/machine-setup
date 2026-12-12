@@ -195,6 +195,11 @@ systemctl --user restart gitea-runner.service    # cancels the running jobs
 gitea-runner-cleanup --dry-run                   # what interrupted jobs left behind (runner stopped)
 ```
 
+Before a restart or an apply, wait until no job is in progress in the forge's
+Actions list. A job whose container is gone is not over yet: the runner still
+reports its result and then removes its volumes, and a restart in that window
+leaves the job "running" on the server until it is cancelled and re-run.
+
 A runner-version bump (a Renovate pull request) is applied with
 `--tags ci-runner`; the containers role's image tidy removes the replaced
 image. Removing the runner: `ci_runner_state: absent` (keeps the registration)
