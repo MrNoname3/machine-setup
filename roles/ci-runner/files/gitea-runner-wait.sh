@@ -12,11 +12,11 @@ set -euo pipefail
 
 host="${1:-}"
 TIMEOUT=60
-[ -n "$host" ] || exit 0
+[[ -n "${host}" ]] || exit 0
 
-while ! getent hosts "$host" >/dev/null; do
-  if [ "$SECONDS" -ge "$TIMEOUT" ]; then
-    printf '%s does not resolve after %ss; starting the runner anyway.\n' "$host" "$TIMEOUT" >&2
+while ! getent hosts "${host}" >/dev/null; do
+  if [[ "${SECONDS}" -ge "${TIMEOUT}" ]]; then
+    printf '%s does not resolve after %ss; starting the runner anyway.\n' "${host}" "${TIMEOUT}" >&2
     exit 0
   fi
   sleep 1

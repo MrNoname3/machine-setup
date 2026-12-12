@@ -5,9 +5,10 @@
 set -e
 
 PREREQ=""
-prereqs() { echo "$PREREQ"; }
+prereqs() { echo "${PREREQ}"; }
 case "$1" in
 prereqs) prereqs; exit 0 ;;
+  *) ;;
 esac
 
 # shellcheck source=/dev/null
@@ -18,7 +19,7 @@ set -- /usr/lib/firmware/acpi/*.aml
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/root/kernel/firmware/acpi"
-cp "$@" "$dir/root/kernel/firmware/acpi/"
-(cd "$dir/root" && find kernel | cpio -o -H newc --quiet) >"$dir/acpi.cpio"
-prepend_earlyinitramfs "$dir/acpi.cpio"
+mkdir -p "${dir}/root/kernel/firmware/acpi"
+cp "$@" "${dir}/root/kernel/firmware/acpi/"
+(cd "${dir}/root" && find kernel | cpio -o -H newc --quiet) >"${dir}/acpi.cpio"
+prepend_earlyinitramfs "${dir}/acpi.cpio"

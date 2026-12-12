@@ -27,12 +27,13 @@ case ${MLT_DRIVER:?} in
       grep -o 'linux-image-[0-9][^ ,]*-generic')
     kver=${kimg#linux-image-}
     ;;
+  *) ;;
 esac
 
-[ -n "$(find "/lib/modules/$kver" -name 'nvidia.ko*')" ] || {
-  echo "customize.sh: no nvidia-$MLT_DRIVER module for $kver" >&2; exit 1; }
-grep -qx 'CONFIG_MMIOTRACE=y' "/boot/config-$kver" || {
-  echo "customize.sh: $kver is built without mmiotrace" >&2; exit 1; }
+[ -n "$(find "/lib/modules/${kver}" -name 'nvidia.ko*')" ] || {
+  echo "customize.sh: no nvidia-${MLT_DRIVER} module for ${kver}" >&2; exit 1; }
+grep -qx 'CONFIG_MMIOTRACE=y' "/boot/config-${kver}" || {
+  echo "customize.sh: ${kver} is built without mmiotrace" >&2; exit 1; }
 
 # Only the kernel the module was built for stays.
 old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' \
@@ -40,16 +41,16 @@ old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' \
     'linux-headers-[0-9]*' |
   awk -v keep="${kver%-generic}" '$1 == "ii" && index($2, keep) == 0 { print $2 }')
 # shellcheck disable=SC2086 # one argument per package, on purpose
-[ -z "$old" ] || apt-get purge -y $old
+[ -z "${old}" ] || apt-get purge -y ${old}
 
-if [ "$MLT_DRIVER" = 340 ]; then
+if [ "${MLT_DRIVER}" = 340 ]; then
   # The 340 package diverts Mesa's libGL and libEGL to its own. Links to
   # Mesa's, for running a client on nouveau: LD_LIBRARY_PATH=/opt/mesa-gl.
   # glmark2 opens the unversioned names.
   mkdir -p /opt/mesa-gl
   for l in libGL.so.1 libEGL.so.1 libGLESv2.so.2; do
-    ln -sf "/usr/lib/x86_64-linux-gnu/$l.distrib" "/opt/mesa-gl/$l"
-    ln -sf "$l" "/opt/mesa-gl/${l%.*}"
+    ln -sf "/usr/lib/x86_64-linux-gnu/${l}.distrib" "/opt/mesa-gl/${l}"
+    ln -sf "${l}" "/opt/mesa-gl/${l%.*}"
   done
   # A Tesla machine usually has no second GPU for a desktop, and a desktop
   # on the card would hold it while the driver loads; the image is used
@@ -64,7 +65,7 @@ systemctl mask gpu-manager.service
 rm -f /etc/ssh/ssh_host_rsa_key* /etc/ssh/ssh_host_ecdsa_key*
 
 # The initramfs carries modprobe.d, which the overlay changed.
-update-initramfs -u -k "$kver"
+update-initramfs -u -k "${kver}"
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*

@@ -17,6 +17,6 @@ done
 
 pkgs=$(sort -u /run/reboot-required.pkgs 2>/dev/null | paste -sd ' ' -)
 title="Restart required"
-body="Restart the tablet to finish installing updates${pkgs:+: $pkgs}."
-logger -t reboot-notify "$title. $body"
-exec /usr/local/sbin/notify-desktops reboot-notify system-reboot "$title" "$body"
+body="Restart the tablet to finish installing updates${pkgs:+: ${pkgs}}."
+logger -t reboot-notify "${title}. ${body}"
+exec /usr/local/sbin/notify-desktops reboot-notify system-reboot "${title}" "${body}"

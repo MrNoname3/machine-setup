@@ -10,18 +10,18 @@
 #
 set -euo pipefail
 
-RU_STATE=${RU_STATE:-$HOME/.local/state/rescue-usb}
-want=$(cut -d' ' -f2,3 "$RU_STATE/known_hosts")
+RU_STATE=${RU_STATE:-${HOME}/.local/state/rescue-usb}
+want=$(cut -d' ' -f2,3 "${RU_STATE}/known_hosts")
 
 net=${1:-}
-if [ -z "$net" ]; then
+if [[ -z "${net}" ]]; then
   # /proc/net/route stores the gateway as little-endian hex.
   gw=$(awk '$2 == "00000000" && $3 != "00000000" { print $3; exit }' /proc/net/route)
-  [ -n "$gw" ] || { echo "find.sh: no default gateway; pass the network as a.b.c" >&2; exit 2; }
+  [[ -n "${gw}" ]] || { echo "find.sh: no default gateway; pass the network as a.b.c" >&2; exit 2; }
   net=$(printf '%d.%d.%d' "0x${gw:6:2}" "0x${gw:4:2}" "0x${gw:2:2}")
 fi
 
-seq 1 254 | sed "s/^/$net./" |
+seq 1 254 | sed "s/^/${net}./" |
   ssh-keyscan -T 3 -t ed25519 -f - 2>/dev/null |
-  awk -v want="$want" '$2 " " $3 == want { print $1; found = 1 } END { exit !found }' ||
-  { echo "find.sh: no host on $net.0/24 presents the rescue host key" >&2; exit 1; }
+  awk -v want="${want}" '$2 " " $3 == want { print $1; found = 1 } END { exit !found }' ||
+  { echo "find.sh: no host on ${net}.0/24 presents the rescue host key" >&2; exit 1; }

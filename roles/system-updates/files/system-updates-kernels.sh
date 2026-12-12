@@ -5,6 +5,6 @@
 set -e
 kernels=$(apt-mark showmanual | grep -E \
   '^linux-(image|modules|modules-extra|headers|hwe-[0-9.]+-headers|main-modules-[a-z0-9]+)-[0-9]' || :)
-[ -z "$kernels" ] && exit 0
+[ -z "${kernels}" ] && exit 0
 # shellcheck disable=SC2086  # one package name per word
-apt-mark auto $kernels
+apt-mark auto ${kernels}

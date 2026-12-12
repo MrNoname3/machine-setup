@@ -8,8 +8,8 @@
 # and the speaker's input device are. The beeps need the input group.
 set -uo pipefail
 
-if [ $# -ne 2 ]; then echo "usage: $0 TITLE TEXT" >&2; exit 2; fi
-if [ -e /.flatpak-info ]; then
+if [[ $# -ne 2 ]]; then echo "usage: $0 TITLE TEXT" >&2; exit 2; fi
+if [[ -e /.flatpak-info ]]; then
   exec flatpak-spawn --host "$(realpath "$0")" "$@"
 fi
 

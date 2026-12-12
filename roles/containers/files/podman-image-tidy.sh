@@ -25,35 +25,36 @@ rows="$(podman images --no-trunc --format '{{.Repository}}|{{.Tag}}|{{.CreatedAt
 
 # An image stays if it is the first of any repository it is named in, a local
 # build, or in use; dangling images are left to the prune below.
-keep="$used" repo_seen=" " candidates=""
+keep="${used}" repo_seen=" " candidates=""
 while IFS='|' read -r repo _ _ _ id; do
-  case "$repo" in
+  case "${repo}" in
     "<none>") continue ;;
-    localhost/*) keep="$keep$id " ;;
+    localhost/*) keep="${keep}${id} " ;;
+    *) ;;
   esac
-  case "$repo_seen" in
-    *" $repo "*) candidates="$candidates$id " ;;
-    *) repo_seen="$repo_seen$repo " keep="$keep$id " ;;
+  case "${repo_seen}" in
+    *" ${repo} "*) candidates="${candidates}${id} " ;;
+    *) repo_seen="${repo_seen}${repo} " keep="${keep}${id} " ;;
   esac
-done <<<"$rows"
+done <<<"${rows}"
 
 # Remove each name of an image that does not stay; the last one deletes it.
 # Without --force, podman refuses a name a container has started using since.
-for id in $(tr " " "\n" <<<"$candidates" | sort -u); do
-  case "$keep" in *" $id "*) continue ;; esac
-  for ref in $(podman image inspect --format '{{range .RepoTags}}{{.}} {{end}}{{range .RepoDigests}}{{.}} {{end}}' "$id"); do
-    podman image exists "$id" || break # removing a name before took the image with it
-    if [ "$dry" -eq 1 ]; then
-      echo "would remove $ref"
-    elif podman rmi "$ref" >/dev/null; then
-      echo "removed $ref"
+for id in $(tr " " "\n" <<<"${candidates}" | sort -u); do
+  case "${keep}" in *" ${id} "*) continue ;; *) ;; esac
+  for ref in $(podman image inspect --format '{{range .RepoTags}}{{.}} {{end}}{{range .RepoDigests}}{{.}} {{end}}' "${id}"); do
+    podman image exists "${id}" || break # removing a name before took the image with it
+    if [[ "${dry}" -eq 1 ]]; then
+      echo "would remove ${ref}"
+    elif podman rmi "${ref}" >/dev/null; then
+      echo "removed ${ref}"
     else
-      echo "kept $ref: podman could not remove it"
+      echo "kept ${ref}: podman could not remove it"
     fi
   done
 done
 
-if [ "$dry" -eq 1 ]; then
+if [[ "${dry}" -eq 1 ]]; then
   podman images --filter dangling=true --format 'would remove dangling {{.ID}}'
   exit 0
 fi

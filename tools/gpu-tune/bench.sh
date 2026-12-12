@@ -31,28 +31,28 @@ read -r -a EXTRA <<<"${FURMARK_EXTRA:-}"
 
 gt_require_furmark || exit 1
 D=$(gt_device) || exit 1
-H=$(gt_hwmon "$D") || exit 1
+H=$(gt_hwmon "${D}") || exit 1
 
-junction() { echo $(( $(cat "$H/temp2_input") / 1000 )); }
+junction() { echo $(( $(cat "${H}/temp2_input") / 1000 )); }
 
 cooldown() {
   local t0 j; t0=$(date +%s)
   while :; do
     j=$(junction)
-    [ "$j" -le "$COOL_TO_C" ] && { echo "    cooled to ${j}C"; return; }
-    [ $(( $(date +%s) - t0 )) -ge "$COOL_MAX_S" ] && {
+    [[ "${j}" -le "${COOL_TO_C}" ]] && { echo "    cooled to ${j}C"; return; }
+    [[ $(( $(date +%s) - t0 )) -ge "${COOL_MAX_S}" ]] && {
       echo "    cooldown timed out at ${COOL_MAX_S}s, junction=${j}C"; return; }
     sleep 5
   done
 }
 
-TSV="$GT_RESULTS/${LABEL}.tsv"
-printf 'run\tscore\tfps_min\tfps_avg\tfps_max\tpwr_avg_w\tsclk_avg\tjunc_max\tmem_max\tfan_max\twarmup\n' > "$TSV"
+TSV="${GT_RESULTS}/${LABEL}.tsv"
+printf 'run\tscore\tfps_min\tfps_avg\tfps_max\tpwr_avg_w\tsclk_avg\tjunc_max\tmem_max\tfan_max\twarmup\n' > "${TSV}"
 
-echo "== bench '$LABEL': $RUNS x $((DUR_MS/1000))s =="
+echo "== bench '${LABEL}': ${RUNS} x $((DUR_MS/1000))s =="
 
-for i in $(seq 1 "$RUNS"); do
-  echo "  [$(date +%T)] run $i/$RUNS"
+for i in $(seq 1 "${RUNS}"); do
+  echo "  [$(date +%T)] run ${i}/${RUNS}"
   echo "    cooling to ${COOL_TO_C}C..."
   cooldown
 
@@ -60,39 +60,39 @@ for i in $(seq 1 "$RUNS"); do
   SP=$!
   sleep 3
 
-  OUT="$GT_RESULTS/${LABEL}-run${i}.txt"
+  OUT="${GT_RESULTS}/${LABEL}-run${i}.txt"
   timeout $(( DUR_MS/1000 + 90 )) "${GT_FURMARK[@]}" \
-    --demo "$GT_DEMO" \
+    --demo "${GT_DEMO}" \
     --width 1920 --height 1080 --title-bar 0 \
-    --benchmark --duration-ms "$DUR_MS" \
+    --benchmark --duration-ms "${DUR_MS}" \
     --no-score-box --disable-demo-options \
     --vsync 0 --no-gpumon \
     "${EXTRA[@]}" \
-    > "$OUT" 2>&1
+    > "${OUT}" 2>&1
   RC=$?
-  wait $SP 2>/dev/null
+  wait "${SP}" 2>/dev/null
 
   # FurMark's stdout carries stray control bytes; force text mode when parsing.
-  SCORE=$(grep -a 'SCORE' "$OUT" | grep -oE '[0-9]+' | tail -1)
-  FPS=$(grep -a 'FPS (min/avg/max)' "$OUT" | grep -oE '[0-9]+ / [0-9]+ / [0-9]+')
-  FMIN=$(echo "$FPS" | cut -d' ' -f1); FAVG=$(echo "$FPS" | cut -d' ' -f3); FMAX=$(echo "$FPS" | cut -d' ' -f5)
+  SCORE=$(grep -a 'SCORE' "${OUT}" | grep -oE '[0-9]+' | tail -1)
+  FPS=$(grep -a 'FPS (min/avg/max)' "${OUT}" | grep -oE '[0-9]+ / [0-9]+ / [0-9]+')
+  FMIN=$(echo "${FPS}" | cut -d' ' -f1); FAVG=$(echo "${FPS}" | cut -d' ' -f3); FMAX=$(echo "${FPS}" | cut -d' ' -f5)
 
-  CSV=$(gt_newest "$GT_LOGS/${LABEL}-run${i}"-*.csv)
+  CSV=$(gt_newest "${GT_LOGS}/${LABEL}-run${i}"-*.csv)
   read -r PWR SCLK JMAX MMAX FANMAX <<<"$(awk -F, '!/^[#t]/ && $11>=50 {
         p+=$5; s+=$2; n++; if($8>j)j=$8; if($9>m)m=$9; if($10>f)f=$10 }
-      END { if(n) printf "%.1f %.0f %d %d %d", p/n, s/n, j, m, f; else print "0 0 0 0 0" }' "$CSV")"
+      END { if(n) printf "%.1f %.0f %d %d %d", p/n, s/n, j, m, f; else print "0 0 0 0 0" }' "${CSV}")"
 
-  WARM=$([ "$i" = 1 ] && echo yes || echo no)
+  WARM=$([[ "${i}" = 1 ]] && echo yes || echo no)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$i" "${SCORE:-ERR}" "${FMIN:-0}" "${FAVG:-0}" "${FMAX:-0}" \
-    "$PWR" "$SCLK" "$JMAX" "$MMAX" "$FANMAX" "$WARM" >> "$TSV"
+    "${i}" "${SCORE:-ERR}" "${FMIN:-0}" "${FAVG:-0}" "${FMAX:-0}" \
+    "${PWR}" "${SCLK}" "${JMAX}" "${MMAX}" "${FANMAX}" "${WARM}" >> "${TSV}"
 
-  echo "    score=${SCORE:-ERR}  fps=${FAVG:-?}  ${PWR}W  junction ${JMAX}C  mem ${MMAX}C  (exit $RC)"
+  echo "    score=${SCORE:-ERR}  fps=${FAVG:-?}  ${PWR}W  junction ${JMAX}C  mem ${MMAX}C  (exit ${RC})"
 done
 
 echo
-echo "== '$LABEL' summary =="
-column -t "$TSV"
+echo "== '${LABEL}' summary =="
+column -t "${TSV}"
 echo
 awk -F'\t' 'NR>1 && $11=="no" { s[++n]=$2; sum+=$2; f+=$4 }
   END {
@@ -103,4 +103,4 @@ awk -F'\t' 'NR>1 && $11=="no" { s[++n]=$2; sum+=$2; f+=$4 }
     printf "  std dev    : %.1f = %.2f%%\n", sqrt(ss/n), 100*sqrt(ss/n)/avg
     printf "  min-max    : %d - %d = %.2f%% range\n", mn, mx, 100*(mx-mn)/avg
     printf "  --> a change smaller than this cannot be resolved at this sample size\n"
-  }' "$TSV"
+  }' "${TSV}"

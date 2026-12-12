@@ -37,7 +37,7 @@ detect() {
   # Flatpak. /.flatpak-info is written by the sandbox itself and is the only
   # reliable marker; flatpak-spawn --host asks the portal on the host to run
   # the command, so it is the sanctioned way out rather than a hole.
-  if [ -f /.flatpak-info ]; then
+  if [[ -f /.flatpak-info ]]; then
     APPID=$(sed -n 's/^name=//p' /.flatpak-info | head -1)
     if command -v flatpak-spawn >/dev/null 2>&1; then
       KIND=flatpak; RUNNER=(flatpak-spawn --host)
@@ -48,7 +48,7 @@ detect() {
   fi
 
   # distrobox / toolbx: OCI containers that deliberately keep a path home.
-  if [ -f /run/.containerenv ] || [ -f /run/.toolboxenv ] || [ -f /.dockerenv ]; then
+  if [[ -f /run/.containerenv ]] || [[ -f /run/.toolboxenv ]] || [[ -f /.dockerenv ]]; then
     if command -v distrobox-host-exec >/dev/null 2>&1; then
       KIND=distrobox; RUNNER=(distrobox-host-exec)
     elif command -v flatpak-spawn >/dev/null 2>&1; then
@@ -65,13 +65,13 @@ detect() {
 # A marker plus a binary is not proof the way out works — the portal may be
 # absent or refused. Only a round trip settles it.
 probe() {
-  [ ${#RUNNER[@]} -gt 0 ] || return 1
+  [[ ${#RUNNER[@]} -gt 0 ]] || return 1
   "${RUNNER[@]}" true >/dev/null 2>&1
 }
 
 # --- report -----------------------------------------------------------------
 check() {
-  case "$KIND" in
+  case "${KIND}" in
     native)
       cat <<'EOF'
 environment : native — this shell is the machine
@@ -82,9 +82,9 @@ EOF
       echo   "              script may call it unconditionally."
       ;;
     flatpak|toolbx|distrobox)
-      local label="$KIND"
-      [ "$KIND" = flatpak ] && label="flatpak sandbox${APPID:+ (}${APPID}${APPID:+)}"
-      printf 'environment : %s\n' "$label"
+      local label="${KIND}"
+      [[ "${KIND}" = flatpak ]] && label="flatpak sandbox${APPID:+ (}${APPID}${APPID:+)}"
+      printf 'environment : %s\n' "${label}"
       if probe; then
         printf 'host access : working, via %s\n' "${RUNNER[*]}"
         printf 'commands    : host-exec <cmd> ...    e.g. host-exec systemctl --user status ollama\n'
@@ -104,7 +104,7 @@ EOF
       ;;
     flatpak-sealed|container)
       printf 'environment : %s, with no way out\n' \
-        "$([ "$KIND" = flatpak-sealed ] && echo 'flatpak sandbox' || echo 'container')"
+        "$([[ "${KIND}" = flatpak-sealed ]] && echo 'flatpak sandbox' || echo 'container')"
       cat <<'EOF'
 host access : none
 commands    : anything outside this container is unreachable. A missing
@@ -112,6 +112,7 @@ commands    : anything outside this container is unreachable. A missing
               boundary, do not guess past it.
 EOF
       ;;
+    *) ;;
   esac
 }
 
@@ -121,10 +122,11 @@ detect
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
   --check|"")     check; exit 0 ;;
+  *) ;;
 esac
 
-if [ ${#RUNNER[@]} -eq 0 ]; then
-  case "$KIND" in
+if [[ ${#RUNNER[@]} -eq 0 ]]; then
+  case "${KIND}" in
     native) exec "$@" ;;
     *) die "no way out of this ${KIND} — cannot run '$1' on the host" ;;
   esac
@@ -132,6 +134,6 @@ fi
 
 # flatpak-spawn keeps the working directory but hands the host its own $PWD,
 # so a program that trusts $PWD (opencode does) would start in $HOME.
-[ "${RUNNER[0]}" = flatpak-spawn ] && RUNNER+=("--env=PWD=$PWD")
+[[ "${RUNNER[0]}" = flatpak-spawn ]] && RUNNER+=("--env=PWD=${PWD}")
 
 exec "${RUNNER[@]}" "$@"

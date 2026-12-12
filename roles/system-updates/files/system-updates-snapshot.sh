@@ -13,20 +13,20 @@ comment="Before automatic upgrade"
 
 options=$(grep -v '^#' /etc/mintupdate-automatic-upgrades.conf 2>/dev/null || :)
 # shellcheck disable=SC2086  # one option per word, as Mint's script reads them
-updates=$(/usr/bin/mintupdate-cli list --refresh-cache $options)
-if [ -z "$updates" ]; then
+updates=$(/usr/bin/mintupdate-cli list --refresh-cache ${options})
+if [ -z "${updates}" ]; then
   echo "nothing to upgrade, no snapshot"
   exit 0
 fi
-echo "$updates"
+echo "${updates}"
 
 # The upgrade runs apt-get install --assume-yes, which removes whatever the new
 # versions conflict with, such as a library whose other architecture stays
 # behind; such an upgrade is not run.
 # shellcheck disable=SC2086  # one option per word, as above
-removals=$(/usr/bin/mintupdate-cli upgrade --dry-run $options | sed -n 's/^Remv \([^ ]*\).*/\1/p')
-if [ -n "$removals" ]; then
-  echo "the upgrade would remove packages, so it is not run: $(echo "$removals" | paste -sd' ')" >&2
+removals=$(/usr/bin/mintupdate-cli upgrade --dry-run ${options} | sed -n 's/^Remv \([^ ]*\).*/\1/p')
+if [ -n "${removals}" ]; then
+  echo "the upgrade would remove packages, so it is not run: $(echo "${removals}" | paste -sd' ')" >&2
   exit 1
 fi
 
@@ -36,9 +36,9 @@ fi
 tries=3
 until systemd-inhibit --what=shutdown --mode=block --who="Update Manager" \
   --why="Taking a system snapshot before the automatic upgrade" \
-  timeshift --create --scripted --tags O --comments "$comment"; do
+  timeshift --create --scripted --tags O --comments "${comment}"; do
   tries=$((tries - 1))
-  [ "$tries" -gt 0 ] || exit 1
+  [ "${tries}" -gt 0 ] || exit 1
   echo "snapshot failed, trying again in 5 minutes"
   sleep 300
 done
@@ -46,17 +46,17 @@ done
 # Timeshift never deletes an on-demand snapshot itself. Snapshot names are
 # their timestamps, so the glob lists them oldest first. The new snapshot is
 # taken, so a failed deletion does not hold the upgrade back.
-grep -l "\"comments\" : \"$comment\"" /timeshift/snapshots/*/info.json 2>/dev/null \
+grep -l "\"comments\" : \"${comment}\"" /timeshift/snapshots/*/info.json 2>/dev/null \
   | sed 's|^/timeshift/snapshots/||; s|/info.json$||' \
-  | head -n "-$keep" \
+  | head -n "-${keep}" \
   | while read -r name; do
-      timeshift --delete --scripted --snapshot "$name" && continue
+      timeshift --delete --scripted --snapshot "${name}" && continue
       rc=$?
       # Timeshift can crash (SIGSEGV) in its teardown after a finished
       # deletion, so the snapshot's directory tells whether it is gone.
-      if [ -d "/timeshift/snapshots/$name" ]; then
-        echo "deleting snapshot $name failed (exit $rc)" >&2
+      if [ -d "/timeshift/snapshots/${name}" ]; then
+        echo "deleting snapshot ${name} failed (exit ${rc})" >&2
       else
-        echo "deleted snapshot $name (timeshift exited $rc afterwards)"
+        echo "deleted snapshot ${name} (timeshift exited ${rc} afterwards)"
       fi
     done

@@ -20,20 +20,20 @@ ENVYTOOLS_COMMIT=f102b82381f3f11cee113d16374c87091db039d9
 
 IMAGE=${1:?usage: envydis.sh <image> [envydis options]}
 shift
-[ $# -gt 0 ] || set -- -m falcon -V fuc3
+[[ $# -gt 0 ]] || set -- -m falcon -V fuc3
 B=${ENVYTOOLS_BUILD:-/var/tmp/envytools}
 
-if [ ! -x "$B/build/envydis/envydis" ]; then
-  if [ ! -f "$B/CMakeLists.txt" ]; then
-    rm -rf "$B"
-    git init -q "$B"
-    git -C "$B" fetch -q --depth 1 "$ENVYTOOLS_URL" "$ENVYTOOLS_COMMIT"
-    git -C "$B" checkout -q FETCH_HEAD
+if [[ ! -x "${B}/build/envydis/envydis" ]]; then
+  if [[ ! -f "${B}/CMakeLists.txt" ]]; then
+    rm -rf "${B}"
+    git init -q "${B}"
+    git -C "${B}" fetch -q --depth 1 "${ENVYTOOLS_URL}" "${ENVYTOOLS_COMMIT}"
+    git -C "${B}" checkout -q FETCH_HEAD
   fi
-  if ! { cmake -S "$B" -B "$B/build" -DCMAKE_BUILD_TYPE=Release &&
-         make -C "$B/build" -j"$(nproc)" envydis; } >"$B/build.log" 2>&1; then
-    tail -20 "$B/build.log" >&2
+  if ! { cmake -S "${B}" -B "${B}/build" -DCMAKE_BUILD_TYPE=Release &&
+         make -C "${B}/build" -j"$(nproc)" envydis; } >"${B}/build.log" 2>&1; then
+    tail -20 "${B}/build.log" >&2
     exit 1
   fi
 fi
-"$B/build/envydis/envydis" "$@" -i -b 0 <"$IMAGE" | sed -r 's/\x1b\[[0-9;]*m//g'
+"${B}/build/envydis/envydis" "$@" -i -b 0 <"${IMAGE}" | sed -r 's/\x1b\[[0-9;]*m//g'

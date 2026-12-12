@@ -14,9 +14,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ $# -ge 1 ] || { echo "usage: $0 <inventory-host> [ansible-playbook args...]" >&2; exit 1; }
+[[ $# -ge 1 ]] || { echo "usage: $0 <inventory-host> [ansible-playbook args...]" >&2; exit 1; }
 HOST="$1"; shift
 
 ./scripts/ensure-venv.sh
-export ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections"
-exec .venv/bin/ansible-playbook -c local -l "$HOST" "$@" site.yml
+export ANSIBLE_COLLECTIONS_PATH="${PWD}/.ansible/collections"
+exec .venv/bin/ansible-playbook -c local -l "${HOST}" "$@" site.yml

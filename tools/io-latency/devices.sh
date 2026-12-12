@@ -9,7 +9,7 @@
 iotest_devices() {
   IOTEST_SRC=$(findmnt -nvo SOURCE --target "$1")
   IOTEST_MNT=$(findmnt -no TARGET --target "$1")
-  read -r IOTEST_FS IOTEST_FS_DEV < <(lsblk -ndro KNAME,MAJ:MIN "$IOTEST_SRC")
-  read -r IOTEST_DISK IOTEST_DISK_DEV < <(lsblk -nrso KNAME,MAJ:MIN,TYPE "$IOTEST_SRC" | awk '$3 == "disk" {print $1, $2}' | tail -n 1)
-  IOTEST_CRYPT=$(lsblk -nrso NAME,TYPE "$IOTEST_SRC" | awk '$2 == "crypt" {print $1}' | paste -sd' ')
+  read -r IOTEST_FS IOTEST_FS_DEV < <(lsblk -ndro KNAME,MAJ:MIN "${IOTEST_SRC}")
+  read -r IOTEST_DISK IOTEST_DISK_DEV < <(lsblk -nrso KNAME,MAJ:MIN,TYPE "${IOTEST_SRC}" | awk '$3 == "disk" {print $1, $2}' | tail -n 1)
+  IOTEST_CRYPT=$(lsblk -nrso NAME,TYPE "${IOTEST_SRC}" | awk '$2 == "crypt" {print $1}' | paste -sd' ')
 }

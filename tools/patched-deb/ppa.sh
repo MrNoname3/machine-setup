@@ -21,7 +21,7 @@
 #
 set -euo pipefail
 HERE=$(dirname "$(readlink -f "$0")")
-REPO=$(readlink -f "$HERE/../..")
+REPO=$(readlink -f "${HERE}/../..")
 
 PPA=${PPA:-ppa:mrnoname3/machine-setup}
 BUILD_DEPS_PPA=${BUILD_DEPS_PPA:-ppa:mrnoname3/machine-setup-build-deps}
@@ -36,7 +36,7 @@ die() { printf 'ppa.sh: %s\n' "$*" >&2; exit 1; }
 listed() {
   awk -v want="$1:" '/^[a-z_]+:$/ { section = $1; next }
     section == want && /^  [a-z0-9.+-]+: / { v = $2; gsub(/"/, "", v); sub(/:$/, "", $1); print $1, v }' \
-    "$HERE/ppa-sources.yml"
+    "${HERE}/ppa-sources.yml"
 }
 
 # --- inside the container ----------------------------------------------------
@@ -47,8 +47,8 @@ container_setup() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq --error-on=any
   apt-get install -y -qq --no-install-recommends ca-certificates >/dev/null
-  install -Dm644 "$REPO/roles/graphics/files/kisak-mesa.asc" /etc/apt/keyrings/kisak-mesa.asc
-  install -Dm644 "$HERE/linuxmint.asc" /etc/apt/keyrings/linuxmint.asc
+  install -Dm644 "${REPO}/roles/graphics/files/kisak-mesa.asc" /etc/apt/keyrings/kisak-mesa.asc
+  install -Dm644 "${HERE}/linuxmint.asc" /etc/apt/keyrings/linuxmint.asc
   cat >/etc/apt/sources.list.d/build.sources <<'EOF'
 Types: deb-src
 URIs: http://archive.ubuntu.com/ubuntu
@@ -83,24 +83,24 @@ in_source() { # in_source <out-dir> <revision>/<source>=<version>...
   shift
   container_setup ca-certificates dpkg-dev fakeroot patch
   for item in "$@"; do
-    "$HERE/build-deb.sh" --source "${item%%/*}" noble "${item#*/}" "$out/main"
+    "${HERE}/build-deb.sh" --source "${item%%/*}" noble "${item#*/}" "${out}/main"
   done
   work=$(mktemp -d)
   while read -r source want; do
-    (cd "$work" && apt-get source -qq "$source=$want" >/dev/null 2>&1) || die "apt-get source $source $want failed"
-    dir=$(find "$work" -mindepth 1 -maxdepth 1 -type d -name "$source-*")
-    version=$(cd "$dir" && dpkg-parsechangelog -S Version)~ppa1
+    (cd "${work}" && apt-get source -qq "${source}=${want}" >/dev/null 2>&1) || die "apt-get source ${source} ${want} failed"
+    dir=$(find "${work}" -mindepth 1 -maxdepth 1 -type d -name "${source}-*")
+    version=$(cd "${dir}" && dpkg-parsechangelog -S Version)~ppa1
     {
-      printf '%s (%s) noble; urgency=medium\n\n' "$source" "$version"
+      printf '%s (%s) noble; urgency=medium\n\n' "${source}" "${version}"
       printf '  * Rebuild for Ubuntu 24.04, as a build dependency only.\n'
-      printf '\n -- %s <%s>  %s\n\n' "$DEBFULLNAME" "$DEBEMAIL" "$(date -R)"
-      cat "$dir/debian/changelog"
-    } >"$work/changelog"
-    mv "$work/changelog" "$dir/debian/changelog"
-    (cd "$dir" && dpkg-buildpackage -S -d -nc -sa -us -uc >/dev/null 2>&1) || die "source build of $source failed"
-    mkdir -p "$out/build-deps"
-    cp "$work/${source}_${version#*:}"* "$out/build-deps/"
-    ls "$out/build-deps/${source}_${version#*:}.dsc"
+      printf '\n -- %s <%s>  %s\n\n' "${DEBFULLNAME}" "${DEBEMAIL}" "$(date -R)"
+      cat "${dir}/debian/changelog"
+    } >"${work}/changelog"
+    mv "${work}/changelog" "${dir}/debian/changelog"
+    (cd "${dir}" && dpkg-buildpackage -S -d -nc -sa -us -uc >/dev/null 2>&1) || die "source build of ${source} failed"
+    mkdir -p "${out}/build-deps"
+    cp "${work}/${source}_${version#*:}"* "${out}/build-deps/"
+    ls "${out}/build-deps/${source}_${version#*:}.dsc"
   done < <(listed build_deps)
 }
 
@@ -109,32 +109,32 @@ in_upload() { # in_upload <out-dir>
   local out=$1 changes
   container_setup ca-certificates devscripts dput gnupg
   export GNUPGHOME=/root/.gnupg
-  gpg --batch --quiet --import "$out/.key.asc"
+  gpg --batch --quiet --import "${out}/.key.asc"
   for target in main build-deps; do
-    for changes in "$out/$target"/*_source.changes; do
-      [ -e "$changes" ] || continue
-      [ -e "${changes%.changes}.ppa.upload" ] && continue
-      debsign --re-sign -k"$KEY" "$changes"
-      if [ "$target" = main ]; then
-        dput "$PPA" "$changes"
+    for changes in "${out}/${target}"/*_source.changes; do
+      [[ -e "${changes}" ]] || continue
+      [[ -e "${changes%.changes}.ppa.upload" ]] && continue
+      debsign --re-sign -k"${KEY}" "${changes}"
+      if [[ "${target}" = main ]]; then
+        dput "${PPA}" "${changes}"
       else
-        dput "$BUILD_DEPS_PPA" "$changes"
+        dput "${BUILD_DEPS_PPA}" "${changes}"
       fi
     done
   done
 }
 
-if [ "${1:-}" = --in-container ]; then
+if [[ "${1:-}" = --in-container ]]; then
   shift
   cmd=$1
   shift
-  "in_$cmd" "$@"
+  "in_${cmd}" "$@"
   exit
 fi
 
 # --- on the host -------------------------------------------------------------
 
-[ $# -eq 2 ] || die "usage: ppa.sh source|upload|check <out-dir>"
+[[ $# -eq 2 ]] || die "usage: ppa.sh source|upload|check <out-dir>"
 CMD=$1
 mkdir -p "$2"
 OUT=$(readlink -f "$2")
@@ -143,40 +143,40 @@ OUT=$(readlink -f "$2")
 # without the history counts 0.
 items=()
 while read -r source version; do
-  revision=$(git -C "$REPO" rev-list --count HEAD -- "tools/patched-deb/patches/$source-*" 2>/dev/null) || revision=0
-  items+=("$revision/$source=$version")
+  revision=$(git -C "${REPO}" rev-list --count HEAD -- "tools/patched-deb/patches/${source}-*" 2>/dev/null) || revision=0
+  items+=("${revision}/${source}=${version}")
 done < <(listed packages)
 
-if [ "$CMD" = check ]; then
-  [ "$(id -u)" = 0 ] || die "check runs as root"
+if [[ "${CMD}" = check ]]; then
+  [[ "$(id -u)" = 0 ]] || die "check runs as root"
   # shellcheck source=/dev/null
-  [ "$(. /etc/os-release && echo "${ID:-}")" = ubuntu ] || die "check runs on Ubuntu"
-  in_source "$OUT" "${items[@]}"
+  [[ "$(. /etc/os-release && echo "${ID:-}")" = ubuntu ]] || die "check runs on Ubuntu"
+  in_source "${OUT}" "${items[@]}"
   exit
 fi
 
-case $OUT in
-  "$REPO"/*) ;;
+case ${OUT} in
+  "${REPO}"/*) ;;
   *) die "<out-dir> must be inside the repository, which the container mounts" ;;
 esac
 command -v podman >/dev/null || die "podman is needed"
-run=(podman run --rm --security-opt label=disable -v "$REPO:$REPO" -w "$REPO")
+run=(podman run --rm --security-opt label=disable -v "${REPO}:${REPO}" -w "${REPO}")
 
-case $CMD in
+case ${CMD} in
   source)
-    "${run[@]}" -e DEBFULLNAME -e DEBEMAIL "$IMAGE" \
-      bash "$HERE/ppa.sh" --in-container source "$OUT" "${items[@]}"
+    "${run[@]}" -e DEBFULLNAME -e DEBEMAIL "${IMAGE}" \
+      bash "${HERE}/ppa.sh" --in-container source "${OUT}" "${items[@]}"
     ;;
   upload)
     # The container signs through the agent's socket, which exists only while
     # the agent runs.
     gpgconf --launch gpg-agent
     socket=$(gpgconf --list-dirs agent-extra-socket)
-    gpg --export --armor "$KEY" >"$OUT/.key.asc"
+    gpg --export --armor "${KEY}" >"${OUT}/.key.asc"
     # shellcheck disable=SC2016  # expanded by the container's shell
-    "${run[@]}" -v "$socket:/root/.gnupg/S.gpg-agent" -e KEY="$KEY" "$IMAGE" \
+    "${run[@]}" -v "${socket}:/root/.gnupg/S.gpg-agent" -e KEY="${KEY}" "${IMAGE}" \
       bash -c 'chmod 700 /root/.gnupg && exec bash "$0" --in-container upload "$1"' \
-      "$HERE/ppa.sh" "$OUT"
+      "${HERE}/ppa.sh" "${OUT}"
     ;;
   *) die "usage: ppa.sh source|upload|check <out-dir>" ;;
 esac

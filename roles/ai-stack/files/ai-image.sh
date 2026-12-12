@@ -8,8 +8,8 @@ SELF=$(basename "$0")
 
 usage() {
   cat <<EOF
-Usage: $SELF [options] [prompt...]
-       <something> | $SELF [options]
+Usage: ${SELF} [options] [prompt...]
+       <something> | ${SELF} [options]
 
 Generate an image from a prompt, or with -i edit an existing one: the prompt
 then says what to change. The prompt comes from the arguments, or from stdin
@@ -34,16 +34,16 @@ Environment:
                            unset
 
 Examples:
-  $SELF -o cat.png "A ginger cat asleep on a knitted blanket, photorealistic"
-  $SELF -s 1344x768 -o banner.png < prompt.txt
-  $SELF -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
-  $SELF -i room.png -o room2.png "Make the sofa dark blue"
-  $SELF -i street.png -i man.png -o out.png \\
+  ${SELF} -o cat.png "A ginger cat asleep on a knitted blanket, photorealistic"
+  ${SELF} -s 1344x768 -o banner.png < prompt.txt
+  ${SELF} -i shop.png -o shop2.png 'Change the sign to read "CUKRÁSZDA"'
+  ${SELF} -i room.png -o room2.png "Make the sofa dark blue"
+  ${SELF} -i street.png -i man.png -o out.png \\
       "Put the man from the second image into the first, walking on the street"
 EOF
 }
 
-die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
+die() { printf '%s: %s\n' "${SELF}" "$*" >&2; exit 1; }
 
 URL="${IMAGE_URL:-http://127.0.0.1:4000/v1}"
 MODEL=""
@@ -53,48 +53,49 @@ STEPS=""
 INPUTS=()
 
 while getopts ':i:o:s:n:m:u:h' opt; do
-  case "$opt" in
-    i) INPUTS+=("$OPTARG") ;;
-    o) OUT="$OPTARG" ;;
-    s) SIZE="$OPTARG" ;;
-    n) STEPS="$OPTARG" ;;
-    m) MODEL="$OPTARG" ;;
-    u) URL="$OPTARG" ;;
+  case "${opt}" in
+    i) INPUTS+=("${OPTARG}") ;;
+    o) OUT="${OPTARG}" ;;
+    s) SIZE="${OPTARG}" ;;
+    n) STEPS="${OPTARG}" ;;
+    m) MODEL="${OPTARG}" ;;
+    u) URL="${OPTARG}" ;;
     h) usage; exit 0 ;;
-    :) die "option -$OPTARG needs a value (see -h)" ;;
-    \?) die "unknown option -$OPTARG (see -h)" ;;
+    :) die "option -${OPTARG} needs a value (see -h)" ;;
+    \?) die "unknown option -${OPTARG} (see -h)" ;;
+    *) ;;
   esac
 done
 shift $((OPTIND - 1))
 
 for f in ${INPUTS[@]+"${INPUTS[@]}"}; do
-  [ -r "$f" ] || die "cannot read '$f'."
+  [[ -r "${f}" ]] || die "cannot read '${f}'."
 done
-if [ "${#INPUTS[@]}" -gt 0 ]; then
+if [[ "${#INPUTS[@]}" -gt 0 ]]; then
   : "${MODEL:=${EDIT_MODEL:-flux2-klein-9b}}"
 else
   : "${MODEL:=${IMAGE_MODEL:-z-image-turbo}}"
 fi
-[ -z "$SIZE" ] || [[ "$SIZE" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || die "size '$SIZE' is not WxH, e.g. 1024x1024."
-[ -z "$STEPS" ] || [[ "$STEPS" =~ ^[1-9][0-9]*$ ]] || die "steps '$STEPS' is not a positive number."
+[[ -z "${SIZE}" ]] || [[ "${SIZE}" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || die "size '${SIZE}' is not WxH, e.g. 1024x1024."
+[[ -z "${STEPS}" ]] || [[ "${STEPS}" =~ ^[1-9][0-9]*$ ]] || die "steps '${STEPS}' is not a positive number."
 
 command -v curl    >/dev/null 2>&1 || die "'curl' not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "'python3' not found in PATH."
 
-if [ -z "${AI_STACK_API_KEY:-}" ]; then
+if [[ -z "${AI_STACK_API_KEY:-}" ]]; then
   AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
-[ -n "${AI_STACK_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $AI_STACK_API_KEY")
+[[ -n "${AI_STACK_API_KEY:-}" ]] && auth=(-H "Authorization: Bearer ${AI_STACK_API_KEY}")
 
-if [ "$#" -gt 0 ]; then
+if [[ "$#" -gt 0 ]]; then
   PROMPT="$*"
 else
-  [ -t 0 ] && { usage >&2; exit 2; }
+  [[ -t 0 ]] && { usage >&2; exit 2; }
   PROMPT=$(cat)
 fi
-[ -n "${PROMPT//[[:space:]]/}" ] || die "no prompt — give it as arguments or on stdin."
+[[ -n "${PROMPT//[[:space:]]/}" ]] || die "no prompt — give it as arguments or on stdin."
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -102,7 +103,7 @@ trap 'rm -rf "$tmp"' EXIT
 # b64_json brings the image back in this one response, so there is no second
 # request for a URL that localai only keeps for a while. The images to edit
 # travel as base64 in ref_images; an edit without -s keeps the first one's size.
-SIZE=$(python3 - "$MODEL" "$PROMPT" "$SIZE" "$STEPS" "$tmp/req.json" \
+SIZE=$(python3 - "${MODEL}" "${PROMPT}" "${SIZE}" "${STEPS}" "${tmp}/req.json" \
          ${INPUTS[@]+"${INPUTS[@]}"} <<'PY'
 import base64, json, struct, sys
 model, prompt, size, steps, out, *inputs = sys.argv[1:]
@@ -138,21 +139,21 @@ print(size)
 PY
 ) || exit 1
 
-code=$(curl -s -o "$tmp/out.json" -w '%{http_code}' --max-time 1800 \
+code=$(curl -s -o "${tmp}/out.json" -w '%{http_code}' --max-time 1800 \
   -H 'Content-Type: application/json' "${auth[@]}" \
-  -d "@$tmp/req.json" "$URL/images/generations") \
-  || die "cannot reach $URL — is the service running? (ai-status)"
+  -d "@${tmp}/req.json" "${URL}/images/generations") \
+  || die "cannot reach ${URL} — is the service running? (ai-status)"
 
-if [ "$code" != 200 ]; then
+if [[ "${code}" != 200 ]]; then
   msg=$(python3 -c 'import json,sys
 try: print(json.load(open(sys.argv[1]))["error"]["message"])
-except Exception: print(open(sys.argv[1]).read()[:200])' "$tmp/out.json" 2>/dev/null || true)
-  die "server returned HTTP $code: ${msg:-no details}"
+except Exception: print(open(sys.argv[1]).read()[:200])' "${tmp}/out.json" 2>/dev/null || true)
+  die "server returned HTTP ${code}: ${msg:-no details}"
 fi
 
 python3 -c 'import base64,json,sys
 open(sys.argv[2], "wb").write(base64.b64decode(json.load(open(sys.argv[1]))["data"][0]["b64_json"]))' \
-  "$tmp/out.json" "$tmp/out.png" 2>/dev/null || die "server returned HTTP 200 but no image."
+  "${tmp}/out.json" "${tmp}/out.png" 2>/dev/null || die "server returned HTTP 200 but no image."
 
-mv "$tmp/out.png" "$OUT"
-printf '%s: wrote %s (%s, %s bytes)\n' "$SELF" "$OUT" "$SIZE" "$(wc -c <"$OUT" | tr -d ' ')"
+mv "${tmp}/out.png" "${OUT}"
+printf '%s: wrote %s (%s, %s bytes)\n' "${SELF}" "${OUT}" "${SIZE}" "$(wc -c <"${OUT}" | tr -d ' ')"

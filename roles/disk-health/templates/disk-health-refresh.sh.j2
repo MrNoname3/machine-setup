@@ -10,15 +10,15 @@ models='{{ disk_health_refresh_models | join("|") }}'
 status=0
 for uuid in $(findmnt -t btrfs -n -l -o UUID | sort -u); do
   match=
-  for dev in /sys/fs/btrfs/"$uuid"/devices/*; do
+  for dev in /sys/fs/btrfs/"${uuid}"/devices/*; do
     # The filesystem's device and every device below it, down to the drive.
-    if lsblk -s -n -r -o MODEL "/dev/${dev##*/}" 2>/dev/null | sed 's/\\x20/ /g' | grep -Eq "^($models)"; then
+    if lsblk -s -n -r -o MODEL "/dev/${dev##*/}" 2>/dev/null | sed 's/\\x20/ /g' | grep -Eq "^(${models})"; then
       match=1
     fi
   done
-  [ -n "$match" ] || continue
-  target=$(findmnt -n -l -o TARGET -S "UUID=$uuid" | head -n 1)
-  echo "rewriting $target ($uuid)"
-  btrfs balance start --full-balance "$target" || status=1
+  [ -n "${match}" ] || continue
+  target=$(findmnt -n -l -o TARGET -S "UUID=${uuid}" | head -n 1)
+  echo "rewriting ${target} (${uuid})"
+  btrfs balance start --full-balance "${target}" || status=1
 done
-exit $status
+exit "${status}"

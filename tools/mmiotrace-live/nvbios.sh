@@ -22,15 +22,15 @@ ENVYTOOLS_COMMIT=f102b82381f3f11cee113d16374c87091db039d9
 ROM=${1:?usage: nvbios.sh <vbios.rom>}
 B=${NVBIOS_BUILD:-/var/tmp/envytools}
 
-if [ ! -x "$B/build/nvbios/nvbios" ]; then
-  rm -rf "$B"
-  git init -q "$B"
-  git -C "$B" fetch -q --depth 1 "$ENVYTOOLS_URL" "$ENVYTOOLS_COMMIT"
-  git -C "$B" checkout -q FETCH_HEAD
-  if ! { cmake -S "$B" -B "$B/build" -DCMAKE_BUILD_TYPE=Release &&
-         make -C "$B/build" -j"$(nproc)" nvbios; } >"$B/build.log" 2>&1; then
-    tail -20 "$B/build.log" >&2
+if [[ ! -x "${B}/build/nvbios/nvbios" ]]; then
+  rm -rf "${B}"
+  git init -q "${B}"
+  git -C "${B}" fetch -q --depth 1 "${ENVYTOOLS_URL}" "${ENVYTOOLS_COMMIT}"
+  git -C "${B}" checkout -q FETCH_HEAD
+  if ! { cmake -S "${B}" -B "${B}/build" -DCMAKE_BUILD_TYPE=Release &&
+         make -C "${B}/build" -j"$(nproc)" nvbios; } >"${B}/build.log" 2>&1; then
+    tail -20 "${B}/build.log" >&2
     exit 1
   fi
 fi
-exec "$B/build/nvbios/nvbios" "$ROM"
+exec "${B}/build/nvbios/nvbios" "${ROM}"

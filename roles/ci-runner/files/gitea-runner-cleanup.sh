@@ -27,7 +27,7 @@ EOF
 }
 
 DRY=0
-while [ "$#" -gt 0 ]; do
+while [[ "$#" -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --dry-run) DRY=1 ;;
@@ -46,31 +46,31 @@ die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 # remove <what> <command...>: run the command quietly, or only name <what> on a dry run.
 remove() {
   local what="$1"; shift
-  if [ "$DRY" -eq 1 ]; then printf '\033[1;36m[dry-run]\033[0m would remove %s\n' "$what"; return; fi
-  say "Removing $what"
+  if [[ "${DRY}" -eq 1 ]]; then printf '\033[1;36m[dry-run]\033[0m would remove %s\n' "${what}"; return; fi
+  say "Removing ${what}"
   "$@" >/dev/null
 }
 
 # A live runner creates a job's volumes before its container, and the container
 # before starting it, so either can look abandoned while the job is being set up.
-if [ "$(podman container inspect gitea-runner --format '{{.State.Running}}' 2>/dev/null)" = "true" ]; then
+if [[ "$(podman container inspect gitea-runner --format '{{.State.Running}}' 2>/dev/null)" = "true" ]]; then
   die "The runner is running. Stop it first: systemctl --user stop gitea-runner.service"
 fi
 
 containers="$(podman ps -a --format '{{.Names}} {{.State}}' \
-  | awk -v p="$PREFIX" 'index($1, p) == 1 && $2 != "running" { print $1 }')"
-for name in $containers; do
-  remove "job container $name" podman rm -f -v "$name"
+  | awk -v p="${PREFIX}" 'index($1, p) == 1 && $2 != "running" { print $1 }')"
+for name in ${containers}; do
+  remove "job container ${name}" podman rm -f -v "${name}"
 done
 
 # A dry run removed no container, so the volumes those still hold are listed too.
-if [ "$DRY" -eq 1 ]; then
-  volumes="$(podman volume ls --format '{{.Name}}' | grep "^$PREFIX" || true)"
+if [[ "${DRY}" -eq 1 ]]; then
+  volumes="$(podman volume ls --format '{{.Name}}' | grep "^${PREFIX}" || true)"
 else
-  volumes="$(podman volume ls --filter dangling=true --format '{{.Name}}' | grep "^$PREFIX" || true)"
+  volumes="$(podman volume ls --filter dangling=true --format '{{.Name}}' | grep "^${PREFIX}" || true)"
 fi
-for name in $volumes; do
-  remove "job volume $name" podman volume rm "$name"
+for name in ${volumes}; do
+  remove "job volume ${name}" podman volume rm "${name}"
 done
 
 # Labelled job images: of each repository the newest stays, and so does every
@@ -81,16 +81,16 @@ done
 kept=" "
 while read -r _ _ _ _ id tags name; do
   repository="${name%@*}"
-  case "${repository##*/}" in *:*) repository="${repository%:*}" ;; esac
-  [ -n "$repository" ] || continue          # no name: nothing to group it by
-  case "$kept" in
-    *" $repository "*)
-      [ "$tags" -eq 0 ] || continue
-      remove "replaced job image $repository ($id)" podman rmi "$id" || say "Kept $id: podman could not remove it" ;;
-    *) kept="$kept$repository " ;;
+  case "${repository##*/}" in *:*) repository="${repository%:*}" ;; *) ;; esac
+  [[ -n "${repository}" ]] || continue          # no name: nothing to group it by
+  case "${kept}" in
+    *" ${repository} "*)
+      [[ "${tags}" -eq 0 ]] || continue
+      remove "replaced job image ${repository} (${id})" podman rmi "${id}" || say "Kept ${id}: podman could not remove it" ;;
+    *) kept="${kept}${repository} " ;;
   esac
-done < <(for id in $(podman images --filter "label=$JOB_IMAGE_LABEL" --format '{{.ID}}' | sort -u); do
-           podman image inspect --format '{{.Created}} {{.Id}} {{len .RepoTags}} {{index .NamesHistory 0}}' "$id" 2>/dev/null || true
+done < <(for id in $(podman images --filter "label=${JOB_IMAGE_LABEL}" --format '{{.ID}}' | sort -u); do
+           podman image inspect --format '{{.Created}} {{.Id}} {{len .RepoTags}} {{index .NamesHistory 0}}' "${id}" 2>/dev/null || true
          done | sort -r)
 
 say "Done."

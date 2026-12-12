@@ -7,12 +7,12 @@
 # updater stays off; it would replace this script with a standalone install.
 set -eu
 export DISABLE_AUTOUPDATER=1
-for root in "$HOME/.vscode/extensions" "$HOME/.var/app/com.visualstudio.code/data/vscode/extensions"; do
-  [ -f "$root/extensions.json" ] || continue
-  dir=$(grep -o '"relativeLocation":"anthropic\.claude-code-[^"]*"' "$root/extensions.json" | cut -d'"' -f4)
-  [ -n "$dir" ] || continue
-  for bin in "$root/$dir"/resources/native-binar*/claude "$root/$dir"/resources/native-binar*/*/claude; do
-    [ -f "$bin" ] && exec "$bin" "$@"
+for root in "${HOME}/.vscode/extensions" "${HOME}/.var/app/com.visualstudio.code/data/vscode/extensions"; do
+  [ -f "${root}/extensions.json" ] || continue
+  dir=$(grep -o '"relativeLocation":"anthropic\.claude-code-[^"]*"' "${root}/extensions.json" | cut -d'"' -f4)
+  [ -n "${dir}" ] || continue
+  for bin in "${root}/${dir}"/resources/native-binar*/claude "${root}/${dir}"/resources/native-binar*/*/claude; do
+    [ -f "${bin}" ] && exec "${bin}" "$@"
   done
 done
 echo "claude: the Claude Code VS Code extension is not installed" >&2

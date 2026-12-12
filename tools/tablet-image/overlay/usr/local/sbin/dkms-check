@@ -10,7 +10,7 @@ set -u
 
 case ${1:-} in
   installed)
-    kernels=$(for k in /boot/vmlinuz-*; do [ -e "$k" ] && echo "${k#/boot/vmlinuz-}"; done)
+    kernels=$(for k in /boot/vmlinuz-*; do [[ -e "${k}" ]] && echo "${k#/boot/vmlinuz-}"; done)
     body="Restarting into that kernel loses what they drive. If it already happened, choose 'Debian (previous kernel)' in the boot menu."
     ;;
   running)
@@ -22,25 +22,25 @@ esac
 
 missing=
 for conf in /usr/src/*/dkms.conf; do
-  [ -f "$conf" ] || continue
-  name=$(sed -n 's/^PACKAGE_NAME="\(.*\)"/\1/p' "$conf")
-  version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' "$conf")
-  for k in $kernels; do
-    dkms status -m "$name" -v "$version" -k "$k" 2>/dev/null | grep -q ': installed' ||
-      missing="$missing, $name for $k"
+  [[ -f "${conf}" ]] || continue
+  name=$(sed -n 's/^PACKAGE_NAME="\(.*\)"/\1/p' "${conf}")
+  version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' "${conf}")
+  for k in ${kernels}; do
+    dkms status -m "${name}" -v "${version}" -k "${k}" 2>/dev/null | grep -q ': installed' ||
+      missing="${missing}, ${name} for ${k}"
   done
 done
-[ -n "$missing" ] || exit 0
+[[ -n "${missing}" ]] || exit 0
 
 title="Kernel modules not built"
-body="Missing: ${missing#, }. $body"
-logger -t dkms-check -p user.warning "$title. $body"
+body="Missing: ${missing#, }. ${body}"
+logger -t dkms-check -p user.warning "${title}. ${body}"
 
 # At boot the desktop may not be up yet; wait for a session bus for a while.
-if [ "$1" = running ]; then
+if [[ "$1" = running ]]; then
   for _ in $(seq 60); do
     compgen -G '/run/user/*/bus' >/dev/null && break
     sleep 5
   done
 fi
-/usr/local/sbin/notify-desktops dkms-check dialog-warning "$title" "$body" 2
+/usr/local/sbin/notify-desktops dkms-check dialog-warning "${title}" "${body}" 2

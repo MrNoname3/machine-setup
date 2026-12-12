@@ -20,14 +20,14 @@ esac
 mkdir -p "${env%/*}"
 {
   echo '# GRUB Environment Block'
-  { if [ -f "$env" ]; then grep -v '^#' "$env" || true; fi; printf '%s\n' "$@"; } |
+  { if [ -f "${env}" ]; then grep -v '^#' "${env}" || true; fi; printf '%s\n' "$@"; } |
     awk -F= '!($1 in v) { k[++n] = $1 } { v[$1] = $0 }
              END { for (i = 1; i <= n; i++) print v[k[i]] }'
-} >"$env.new"
-size=$(wc -c <"$env.new")
-[ "$size" -le 1024 ] || { rm -f "$env.new"; echo "boot-menu: $env is full" >&2; exit 1; }
-printf '%*s' $((1024 - size)) '' | tr ' ' '#' >>"$env.new"
+} >"${env}.new"
+size=$(wc -c <"${env}.new")
+[ "${size}" -le 1024 ] || { rm -f "${env}.new"; echo "boot-menu: ${env} is full" >&2; exit 1; }
+printf '%*s' $((1024 - size)) '' | tr ' ' '#' >>"${env}.new"
 # GRUB reads the file's blocks directly, so they have to be on disk.
-sync "$env.new"
-mv "$env.new" "$env"
+sync "${env}.new"
+mv "${env}.new" "${env}"
 sync "${env%/*}"

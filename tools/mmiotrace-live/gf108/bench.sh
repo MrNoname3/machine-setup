@@ -20,14 +20,14 @@ if [ -z "${XAUTHORITY:-}" ]; then
   if [ -r /var/run/lightdm/root/:0 ]; then
     XAUTHORITY=/var/run/lightdm/root/:0
   else
-    XAUTHORITY=$HOME/.Xauthority
+    XAUTHORITY=${HOME}/.Xauthority
   fi
   export XAUTHORITY
 fi
 
-if [ $mode = validate ]; then
-  exec glmark2 --off-screen --validate >"validate-$name.txt" 2>&1
+if [ "${mode}" = validate ]; then
+  exec glmark2 --off-screen --validate >"validate-${name}.txt" 2>&1
 fi
 exec glmark2 --off-screen -s 800x600 -b build:use-vbo=true -b texture:texture-filter=linear \
   -b shading:shading=phong -b bump:bump-render=normals \
-  -b 'effect2d:kernel=0,1,0;1,-4,1;0,1,0;' >"bench-$name.txt" 2>&1
+  -b 'effect2d:kernel=0,1,0;1,-4,1;0,1,0;' >"bench-${name}.txt" 2>&1

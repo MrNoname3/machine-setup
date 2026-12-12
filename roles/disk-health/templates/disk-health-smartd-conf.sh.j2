@@ -18,8 +18,8 @@ conf=$1
   echo "# Written by disk-health-smartd-conf before every smartd start."
   echo "DEFAULT -m <nomailer> -M daily -M exec /usr/local/libexec/disk-health-smartd"
   for ctrl in /sys/class/nvme/nvme*; do
-    [ -e "$ctrl" ] || continue
+    [ -e "${ctrl}" ] || continue
     echo "/dev/${ctrl##*/} -d nvme -H -l selftest -W 0,0,{{ disk_health_nvme_temp_crit }}"
   done
   echo "DEVICESCAN -a -o on -S on -R 5! -n standby,10,q -W 0,0,{{ disk_health_temp_crit }}"
-} > "$conf.new" && mv "$conf.new" "$conf"
+} > "${conf}.new" && mv "${conf}.new" "${conf}"

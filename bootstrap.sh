@@ -30,7 +30,7 @@
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/MrNoname3/machine-setup.git}"
-REPO_DIR="${REPO_DIR:-$HOME/Projects/machine-setup}"
+REPO_DIR="${REPO_DIR:-${HOME}/Projects/machine-setup}"
 BRANCH="${REPO_BRANCH:-}"
 
 msg() { printf '\n==> %s\n' "$*"; }
@@ -48,9 +48,9 @@ Environment: REPO_URL, REPO_DIR, REPO_BRANCH (same as --branch).
 USAGE
 }
 
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
-    -b|--branch) [ $# -ge 2 ] || die "$1 needs a branch name"; BRANCH="$2"; shift 2 ;;
+    -b|--branch) [[ $# -ge 2 ]] || die "$1 needs a branch name"; BRANCH="$2"; shift 2 ;;
     --branch=*)  BRANCH="${1#*=}"; shift ;;
     -h|--help)   usage; exit 0 ;;
     --)          shift; break ;;
@@ -59,13 +59,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 HOST="${1:-}"
-[ $# -gt 0 ] && shift
+[[ $# -gt 0 ]] && shift
 APPLY_ARGS=("$@")
 
-[ "$(id -u)" != 0 ] || die "run as your normal user, not root (sudo is used where needed)"
+[[ "$(id -u)" != 0 ]] || die "run as your normal user, not root (sudo is used where needed)"
 
 # --- 1. OS detection + prerequisites -----------------------------------------
-[ -r /etc/os-release ] || die "/etc/os-release not found — unsupported system"
+[[ -r /etc/os-release ]] || die "/etc/os-release not found — unsupported system"
 # shellcheck source=/dev/null
 . /etc/os-release
 case "${ID:-} ${ID_LIKE:-}" in
@@ -79,7 +79,7 @@ case "${ID:-} ${ID_LIKE:-}" in
     NEED=()
     command -v git >/dev/null 2>&1 || NEED+=(git)
     python3 -c 'import ensurepip' 2>/dev/null || NEED+=(python3-venv)
-    if [ "${#NEED[@]}" -gt 0 ]; then
+    if [[ "${#NEED[@]}" -gt 0 ]]; then
       sudo apt-get update -y
       sudo apt-get install -y "${NEED[@]}"
     else
@@ -97,7 +97,7 @@ esac
 require_remote_branch() { # <remote or URL> <branch> <hint when missing>
   local rc=0
   git ls-remote --exit-code --heads "$1" "refs/heads/$2" >/dev/null || rc=$?
-  case "$rc" in
+  case "${rc}" in
     0) ;;
     2) die "branch '$2' does not exist on $1 — $3" ;;
     *) die "could not reach $1 to look for branch '$2'" ;;
@@ -105,34 +105,34 @@ require_remote_branch() { # <remote or URL> <branch> <hint when missing>
 }
 NOT_PUSHED="pushed yet? the GitHub mirror follows the push to Gitea"
 
-if [ -d "$REPO_DIR/.git" ]; then
-  G=(git -C "$REPO_DIR")
+if [[ -d "${REPO_DIR}/.git" ]]; then
+  G=(git -C "${REPO_DIR}")
   CURRENT=$("${G[@]}" symbolic-ref --quiet --short HEAD) \
-    || die "$REPO_DIR is not on a branch (detached HEAD) — check one out, or pass --branch"
-  TARGET="${BRANCH:-$CURRENT}"
-  if [ -n "$BRANCH" ]; then HINT=$NOT_PUSHED; else HINT="merged and deleted? re-run with --branch main"; fi
-  require_remote_branch "$("${G[@]}" remote get-url origin)" "$TARGET" "$HINT"
-  if [ "$TARGET" != "$CURRENT" ] && [ -n "$("${G[@]}" status --porcelain)" ]; then
-    die "$REPO_DIR has uncommitted changes — commit or stash them before switching to '$TARGET'"
+    || die "${REPO_DIR} is not on a branch (detached HEAD) — check one out, or pass --branch"
+  TARGET="${BRANCH:-${CURRENT}}"
+  if [[ -n "${BRANCH}" ]]; then HINT=${NOT_PUSHED}; else HINT="merged and deleted? re-run with --branch main"; fi
+  require_remote_branch "$("${G[@]}" remote get-url origin)" "${TARGET}" "${HINT}"
+  if [[ "${TARGET}" != "${CURRENT}" ]] && [[ -n "$("${G[@]}" status --porcelain)" ]]; then
+    die "${REPO_DIR} has uncommitted changes — commit or stash them before switching to '${TARGET}'"
   fi
-  msg "Repo already at $REPO_DIR — fast-forwarding '$TARGET'"
-  "${G[@]}" fetch origin "$TARGET"
+  msg "Repo already at ${REPO_DIR} — fast-forwarding '${TARGET}'"
+  "${G[@]}" fetch origin "${TARGET}"
   # A branch with no local copy yet is created tracking origin/$TARGET.
-  [ "$TARGET" = "$CURRENT" ] || "${G[@]}" switch "$TARGET"
-  "${G[@]}" merge --ff-only "origin/$TARGET"
+  [[ "${TARGET}" = "${CURRENT}" ]] || "${G[@]}" switch "${TARGET}"
+  "${G[@]}" merge --ff-only "origin/${TARGET}"
 else
   TARGET="${BRANCH:-main}"
-  require_remote_branch "$REPO_URL" "$TARGET" "$NOT_PUSHED"
-  msg "Cloning '$TARGET' into $REPO_DIR"
-  mkdir -p "$(dirname "$REPO_DIR")"
-  git clone --branch "$TARGET" "$REPO_URL" "$REPO_DIR"
+  require_remote_branch "${REPO_URL}" "${TARGET}" "${NOT_PUSHED}"
+  msg "Cloning '${TARGET}' into ${REPO_DIR}"
+  mkdir -p "$(dirname "${REPO_DIR}")"
+  git clone --branch "${TARGET}" "${REPO_URL}" "${REPO_DIR}"
 fi
-REVISION="$TARGET @ $(git -C "$REPO_DIR" rev-parse --short HEAD)"
+REVISION="${TARGET} @ $(git -C "${REPO_DIR}" rev-parse --short HEAD)"
 
 # --- 3. Pick a host + optionally run the playbook -----------------------------
 # Hosts come from inventory.ini, so new machines show up here automatically.
-mapfile -t HOSTS < <(awk '!/^[[:space:]]*($|#|\[)/ {print $1}' "$REPO_DIR/inventory.ini" | sort -u)
-[ "${#HOSTS[@]}" -gt 0 ] || die "no hosts found in inventory.ini"
+mapfile -t HOSTS < <(awk '!/^[[:space:]]*($|#|\[)/ {print $1}' "${REPO_DIR}/inventory.ini" | sort -u)
+[[ "${#HOSTS[@]}" -gt 0 ]] || die "no hosts found in inventory.ini"
 
 # Suggest the host matching this OS as the default menu choice; a machine named
 # after an inventory host is that host.
@@ -140,7 +140,7 @@ DEFAULT=""
 if printf '%s\n' "${HOSTS[@]}" | grep -qx "$(hostname)"; then
   DEFAULT=$(hostname)
 else
-  case "$OS_FAMILY" in
+  case "${OS_FAMILY}" in
     bazzite) DEFAULT=desktop-bazzite ;;
     debian)
       # Mint on a Phenom CPU is the Phenom desktop, other Mint the laptop; plain
@@ -156,50 +156,51 @@ else
           ;;
       esac
       ;;
+    *) ;;
   esac
 fi
 
 RUN=no
-if [ -n "$HOST" ]; then
-  printf '%s\n' "${HOSTS[@]}" | grep -qx "$HOST" || die "host '$HOST' not in inventory.ini (on branch '$TARGET')"
+if [[ -n "${HOST}" ]]; then
+  printf '%s\n' "${HOSTS[@]}" | grep -qx "${HOST}" || die "host '${HOST}' not in inventory.ini (on branch '${TARGET}')"
   RUN=yes
 else
   msg "Which machine is this? (0 = just clone/update, don't run the playbook)"
   i=1
   for h in "${HOSTS[@]}"; do
-    mark=""; [ "$h" = "$DEFAULT" ] && mark="  <-- detected OS suggests this"
-    printf '  %d) %s%s\n' "$i" "$h" "$mark"
+    mark=""; [[ "${h}" = "${DEFAULT}" ]] && mark="  <-- detected OS suggests this"
+    printf '  %d) %s%s\n' "${i}" "${h}" "${mark}"
     i=$((i+1))
   done
   printf '  0) clone/update only\n'
   read -rp "Choice: " CHOICE
-  if [ "$CHOICE" != 0 ]; then
-    [ "$CHOICE" -ge 1 ] 2>/dev/null && [ "$CHOICE" -le "${#HOSTS[@]}" ] || die "invalid choice"
+  if [[ "${CHOICE}" != 0 ]]; then
+    [[ "${CHOICE}" -ge 1 ]] 2>/dev/null && [[ "${CHOICE}" -le "${#HOSTS[@]}" ]] || die "invalid choice"
     HOST="${HOSTS[$((CHOICE-1))]}"
-    read -rp "Run the playbook for '$HOST' now? [Y/n] " YN
+    read -rp "Run the playbook for '${HOST}' now? [Y/n] " YN
     case "${YN:-Y}" in [Yy]*|"") RUN=yes ;; *) RUN=no ;; esac
   fi
 fi
 
-if [ "$RUN" = yes ]; then
-  msg "Applying the playbook for '$HOST' from $REVISION (you will be asked for your sudo password once)"
+if [[ "${RUN}" = yes ]]; then
+  msg "Applying the playbook for '${HOST}' from ${REVISION} (you will be asked for your sudo password once)"
   # scripts/apply.sh bootstraps the repo-local toolchain (.venv + collections).
-  "$REPO_DIR/scripts/apply.sh" "$HOST" -K "${APPLY_ARGS[@]}"
+  "${REPO_DIR}/scripts/apply.sh" "${HOST}" -K "${APPLY_ARGS[@]}"
 fi
 
 # --- 4. What to run day-to-day -------------------------------------------------
-msg "Done ($REVISION). Day-to-day usage:"
-echo "    cd $REPO_DIR && git pull --ff-only"
-if [ "$TARGET" != main ]; then
-  echo "    # on branch '$TARGET'; once it is merged: git switch main && git pull --ff-only"
+msg "Done (${REVISION}). Day-to-day usage:"
+echo "    cd ${REPO_DIR} && git pull --ff-only"
+if [[ "${TARGET}" != main ]]; then
+  echo "    # on branch '${TARGET}'; once it is merged: git switch main && git pull --ff-only"
 fi
-case "$OS_FAMILY" in
+case "${OS_FAMILY}" in
   bazzite)
     echo "    ./scripts/apply.sh ${HOST:-desktop-bazzite} -e ansible_become=false"
     echo "    # use -K instead of '-e ansible_become=false' when a task needs root (e.g. flatpak install)"
     ;;
   *)
-    echo "    ./scripts/apply.sh ${HOST:-$DEFAULT}"
+    echo "    ./scripts/apply.sh ${HOST:-${DEFAULT}}"
     echo "    # (passwordless sudo is set up by the playbook; use -K only on the first run)"
     ;;
 esac

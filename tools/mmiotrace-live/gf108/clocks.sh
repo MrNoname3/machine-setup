@@ -15,8 +15,8 @@ count() { # count <control register>: the counter's MHz
   sleep 0.002
   v=$(as_root nvreg r $(($1 + 4)) | cut -d' ' -f2)
   as_root nvreg w "$1" 0x01010000
-  [ "$v" = ffffffff ] && { echo "clocks.sh: the GPU does not answer (powered off?)" >&2; exit 1; }
-  echo "$((0x$v)) * 27 / 16383" | bc -l
+  [ "${v}" = ffffffff ] && { echo "clocks.sh: the GPU does not answer (powered off?)" >&2; exit 1; }
+  echo "$((0x${v})) * 27 / 16383" | bc -l
 }
 
 printf 'shader %7.1f MHz\n' "$(count 0x1373c0)"

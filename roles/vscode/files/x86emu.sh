@@ -3,4 +3,4 @@
 # for instructions this CPU lacks. The P flag passes the original argv[0] as $2.
 bin=$1 argv0=$2
 shift 2
-exec qemu-x86_64 -cpu max -0 "$argv0" "$bin" "$@"
+exec qemu-x86_64 -cpu max -0 "${argv0}" "${bin}" "$@"

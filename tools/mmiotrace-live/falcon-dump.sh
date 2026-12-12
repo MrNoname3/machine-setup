@@ -16,7 +16,7 @@
 set -euo pipefail
 
 dev=()
-if [ "${1:-}" = -d ]; then dev=(-d "$2"); shift 2; fi
+if [[ "${1:-}" = -d ]]; then dev=(-d "$2"); shift 2; fi
 base=$(( ${1:?usage: falcon-dump.sh [-d <pci-device>] <falcon-base> <prefix>} ))
 prefix=${2:?usage: falcon-dump.sh [-d <pci-device>] <falcon-base> <prefix>}
 
@@ -27,17 +27,17 @@ words() { # words <count> <line>: the line, count times
 }
 
 caps=$(nvreg "${dev[@]}" r "$(reg 0x108)" | awk '{print $2}')
-code=$(( (0x$caps & 0x1ff) << 8 ))
-data=$(( (0x$caps & 0x3fe00) >> 1 ))
-echo "caps $caps code $code data $data" >"$prefix-caps.txt"
+code=$(( (0x${caps} & 0x1ff) << 8 ))
+data=$(( (0x${caps} & 0x3fe00) >> 1 ))
+echo "caps ${caps} code ${code} data ${data}" >"${prefix}-caps.txt"
 
 { echo "w $(reg 0x180) 0x02000000"; words $((code / 4)) "r $(reg 0x184)"; } |
-  nvreg "${dev[@]}" - | awk '{print $2}' >"$prefix-imem.txt"
+  nvreg "${dev[@]}" - | awk '{print $2}' >"${prefix}-imem.txt"
 for ((i = 0; i < code / 256; i++)); do
   printf 'w %s 0x%08x\nr %s\n' "$(reg 0x140)" $((2 << 24 | i)) "$(reg 0x144)"
-done | nvreg "${dev[@]}" - | awk '{print $2}' >"$prefix-tlb.txt"
+done | nvreg "${dev[@]}" - | awk '{print $2}' >"${prefix}-tlb.txt"
 { echo "w $(reg 0x1c8) 0x02000000"; words $((data / 4)) "r $(reg 0x1cc)"; } |
-  nvreg "${dev[@]}" - | awk '{print $2}' >"$prefix-dmem.txt"
+  nvreg "${dev[@]}" - | awk '{print $2}' >"${prefix}-dmem.txt"
 
-echo "$prefix: $code bytes of code, $data of data," \
-  "$(grep -vc '^00000000$' "$prefix-imem.txt") nonzero code words"
+echo "${prefix}: ${code} bytes of code, ${data} of data," \
+  "$(grep -vc '^00000000$' "${prefix}-imem.txt") nonzero code words"

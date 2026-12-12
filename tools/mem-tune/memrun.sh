@@ -35,10 +35,10 @@ SRC=$(dirname "$(readlink -f "$0")")
 LABEL=${1:?usage: memrun.sh <label> [--cap]}
 WANT_CAP=${2:-}
 
-MT_STATE=${MT_STATE:-$HOME/.local/state/mem-tune}
-BIN="$MT_STATE/bin"
-OUT="$MT_STATE/results/$LABEL.txt"
-mkdir -p "$BIN" "$MT_STATE/results"
+MT_STATE=${MT_STATE:-${HOME}/.local/state/mem-tune}
+BIN="${MT_STATE}/bin"
+OUT="${MT_STATE}/results/${LABEL}.txt"
+mkdir -p "${BIN}" "${MT_STATE}/results"
 
 NPROC=$(nproc 2>/dev/null || echo 1)
 MT_CPU=${MT_CPU:-$((NPROC / 4))}
@@ -48,16 +48,16 @@ MT_CPU=${MT_CPU:-$((NPROC / 4))}
 llc_mib() {
 	best=0
 	for f in /sys/devices/system/cpu/cpu0/cache/index*/size; do
-		[ -r "$f" ] || continue
-		v=$(cat "$f")
-		case "$v" in
+		[ -r "${f}" ] || continue
+		v=$(cat "${f}")
+		case "${v}" in
 		*M) v=${v%M} ;;
 		*K) v=$(( ${v%K} / 1024 )) ;;
 		*) continue ;;
 		esac
-		[ "$v" -gt "$best" ] && best=$v
+		[ "${v}" -gt "${best}" ] && best=${v}
 	done
-	echo "$best"
+	echo "${best}"
 }
 LLC=$(llc_mib)
 MT_BW_MIB=${MT_BW_MIB:-$(( LLC * 8 > 192 ? LLC * 8 : 192 ))}
@@ -67,13 +67,13 @@ MT_CAP_SIZES=${MT_CAP_SIZES:-"2000 4000 6000 8000 10000 12000 14000 18000 22000 
 build() {
 	out=$1 src=$2
 	shift 2
-	if [ ! -x "$out" ] || [ "$src" -nt "$out" ]; then
-		cc -O2 -o "$out" "$src" "$@" || return 1
+	if [ ! -x "${out}" ] || [ "${src}" -nt "${out}" ]; then
+		cc -O2 -o "${out}" "${src}" "$@" || return 1
 	fi
 }
-build "$BIN/lat" "$SRC/lat.c"
-build "$BIN/cap" "$SRC/cap.c"
-build "$BIN/bw" "$SRC/bw.c" -fopenmp || echo "warning: bw needs OpenMP; skipping bandwidth" >&2
+build "${BIN}/lat" "${SRC}/lat.c"
+build "${BIN}/cap" "${SRC}/cap.c"
+build "${BIN}/bw" "${SRC}/bw.c" -fopenmp || echo "warning: bw needs OpenMP; skipping bandwidth" >&2
 
 # Reading module information needs root. Without it those sections are skipped
 # and everything else still runs.
@@ -99,11 +99,11 @@ power_profile() {
 
 cpufreq() {
 	f=/sys/devices/system/cpu/cpu0/cpufreq/$1
-	[ -r "$f" ] && cat "$f" || echo "-"
+	[ -r "${f}" ] && cat "${f}" || echo "-"
 }
 
 {
-echo "=== label: $LABEL   $(date -Is) ==="
+echo "=== label: ${LABEL}   $(date -Is) ==="
 echo
 echo "--- conditions (a comparison is only valid against a run that matches) ---"
 echo "kernel         : $(uname -r)"
@@ -112,7 +112,7 @@ echo "governor       : $(cpufreq scaling_governor)"
 echo "energy pref    : $(cpufreq energy_performance_preference)"
 echo "boost          : $(cpufreq boost)"
 echo "clock ceiling  : $(cpufreq scaling_max_freq) kHz"
-echo "latency pinned : cpu$MT_CPU of $NPROC"
+echo "latency pinned : cpu${MT_CPU} of ${NPROC}"
 echo "MemTotal       : $(awk '/^MemTotal/{print $2}' /proc/meminfo) kB"
 echo "MemAvailable   : $(awk '/^MemAvailable/{print $2}' /proc/meminfo) kB"
 echo "swappiness     : $(cat /proc/sys/vm/swappiness 2>/dev/null || echo -)"
@@ -123,10 +123,10 @@ fi
 
 echo
 echo "--- modules as trained ---"
-if [ "$SUDO" = "skip" ]; then
+if [ "${SUDO}" = "skip" ]; then
 	echo "  (needs root)"
 else
-	$SUDO dmidecode -t 17 2>/dev/null | awk '
+	${SUDO} dmidecode -t 17 2>/dev/null | awk '
 		/^Memory Device/           { loc=""; size=""; speed=""; part=""; rank="" }
 		/Locator:/ && !/Bank/      { loc=$2 }
 		/^\tSize:/                 { size=$2" "$3 }
@@ -138,36 +138,36 @@ else
 
 	echo
 	echo "--- what each module asks for ---"
-	$SUDO python3 "$SRC/spd.py" 2>&1 || true
+	${SUDO} python3 "${SRC}/spd.py" 2>&1 || true
 fi
 
 echo
 echo "--- latency, min of repeated passes, two independent runs ---"
-taskset -c "$MT_CPU" "$BIN/lat"
-taskset -c "$MT_CPU" "$BIN/lat"
+taskset -c "${MT_CPU}" "${BIN}/lat"
+taskset -c "${MT_CPU}" "${BIN}/lat"
 
-if [ -x "$BIN/bw" ]; then
+if [ -x "${BIN}/bw" ]; then
 	echo
 	echo "--- bandwidth, ${MT_BW_MIB} MiB arrays, best of five passes ---"
 	t=1
-	while [ "$t" -le "$NPROC" ]; do
-		"$BIN/bw" "$t" "$MT_BW_MIB"
+	while [ "${t}" -le "${NPROC}" ]; do
+		"${BIN}/bw" "${t}" "${MT_BW_MIB}"
 		t=$((t * 2))
 	done
 fi
 
-if [ "$WANT_CAP" = "--cap" ]; then
+if [ "${WANT_CAP}" = "--cap" ]; then
 	echo
 	echo "--- capacity: working set against eviction and stall ---"
-	for mb in $MT_CAP_SIZES; do
-		if ! result=$("$BIN/cap" "$mb" 5 2>&1); then
-			printf '%6s MiB | not attempted: %s\n' "$mb" "$result"
+	for mb in ${MT_CAP_SIZES}; do
+		if ! result=$("${BIN}/cap" "${mb}" 5 2>&1); then
+			printf '%6s MiB | not attempted: %s\n' "${mb}" "${result}"
 			break
 		fi
-		echo "$result"
+		echo "${result}"
 		# Stop climbing once the machine is genuinely thrashing: past this
 		# point the run tells us nothing new and risks an OOM kill.
-		swapped_in=$(echo "$result" | sed -n 's/.*swap-in *\([0-9]*\).*/\1/p')
+		swapped_in=$(echo "${result}" | sed -n 's/.*swap-in *\([0-9]*\).*/\1/p')
 		if [ "${swapped_in:-0}" -gt 400000 ]; then
 			echo "  (stopped: eviction passed the safety threshold)"
 			break
@@ -177,7 +177,7 @@ if [ "$WANT_CAP" = "--cap" ]; then
 fi
 echo
 echo "=== end ==="
-} 2>&1 | tee "$OUT"
+} 2>&1 | tee "${OUT}"
 
 echo
-echo "saved: $OUT"
+echo "saved: ${OUT}"

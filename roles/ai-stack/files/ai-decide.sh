@@ -8,8 +8,8 @@ SELF=$(basename "$0")
 
 usage() {
   cat <<EOF
-Usage: $SELF [options] -n|-c|-r QUESTION...
-       <something> | $SELF [options] -n|-c|-r QUESTION...
+Usage: ${SELF} [options] -n|-c|-r QUESTION...
+       <something> | ${SELF} [options] -n|-c|-r QUESTION...
 
 Ask a decision model questions about a text, and print each answer with its
 probabilities. The text comes from -s, from -f, or from stdin.
@@ -38,16 +38,16 @@ Environment:
                              unset
 
 Examples:
-  $SELF -s "I was charged twice, please refund one." \\
+  ${SELF} -s "I was charged twice, please refund one." \\
     -c 'team=Which team should handle it?|billing=Payments and refunds|technical=Bugs and outages|sales' \\
     -n 'refund=Does the customer ask for a refund?' \\
     -r 'urgency=How urgent is it?|Routine|Soon|Urgent'
-  $SELF -f mail.txt -n 'Is this spam?'
-  $SELF -i photo.jpg -n 'Is it snowing?' -c 'Time of day?|morning|noon|evening|night'
+  ${SELF} -f mail.txt -n 'Is this spam?'
+  ${SELF} -i photo.jpg -n 'Is it snowing?' -c 'Time of day?|morning|noon|evening|night'
 EOF
 }
 
-die() { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
+die() { printf '%s: %s\n' "${SELF}" "$*" >&2; exit 1; }
 
 URL="${DECIDE_URL:-http://127.0.0.1:4000/v1}"
 MODEL=""
@@ -59,34 +59,35 @@ images=()
 questions=()
 
 while getopts ':n:c:r:s:f:i:m:u:Jh' opt; do
-  case "$opt" in
-    n|c|r) questions+=("$opt:$OPTARG") ;;
-    s) STATE="$OPTARG"; HAVE_STATE=true ;;
-    f) STATE_FILE="$OPTARG"; HAVE_STATE=true ;;
-    i) images+=("$OPTARG") ;;
-    m) MODEL="$OPTARG" ;;
-    u) URL="$OPTARG" ;;
+  case "${opt}" in
+    n|c|r) questions+=("${opt}:${OPTARG}") ;;
+    s) STATE="${OPTARG}"; HAVE_STATE=true ;;
+    f) STATE_FILE="${OPTARG}"; HAVE_STATE=true ;;
+    i) images+=("${OPTARG}") ;;
+    m) MODEL="${OPTARG}" ;;
+    u) URL="${OPTARG}" ;;
     J) RAW=true ;;
     h) usage; exit 0 ;;
-    :) die "option -$OPTARG needs a value (see -h)" ;;
-    \?) die "unknown option -$OPTARG (see -h)" ;;
+    :) die "option -${OPTARG} needs a value (see -h)" ;;
+    \?) die "unknown option -${OPTARG} (see -h)" ;;
+    *) ;;
   esac
 done
 shift $((OPTIND - 1))
 
-[ "$#" -eq 0 ] || die "unexpected argument '$1': questions go after -n, -c or -r (see -h)"
-[ "${#questions[@]}" -gt 0 ] || { usage >&2; exit 2; }
-[ -z "$STATE_FILE" ] || [ -r "$STATE_FILE" ] || die "cannot read '$STATE_FILE'."
+[[ "$#" -eq 0 ]] || die "unexpected argument '$1': questions go after -n, -c or -r (see -h)"
+[[ "${#questions[@]}" -gt 0 ]] || { usage >&2; exit 2; }
+[[ -z "${STATE_FILE}" ]] || [[ -r "${STATE_FILE}" ]] || die "cannot read '${STATE_FILE}'."
 for f in ${images[@]+"${images[@]}"}; do
-  [ -r "$f" ] || die "cannot read '$f'."
+  [[ -r "${f}" ]] || die "cannot read '${f}'."
   case "${f,,}" in
     *.png|*.jpg|*.jpeg|*.webp) ;;
-    *) die "'$f' is not a png, jpg or webp." ;;
+    *) die "'${f}' is not a png, jpg or webp." ;;
   esac
 done
 
-if [ -z "$MODEL" ]; then
-  if [ "${#images[@]}" -gt 0 ]; then
+if [[ -z "${MODEL}" ]]; then
+  if [[ "${#images[@]}" -gt 0 ]]; then
     MODEL="${DECIDE_IMAGE_MODEL:-clef-flash}"
   else
     MODEL="${DECIDE_MODEL:-nimble}"
@@ -101,25 +102,25 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Without -s or -f the text is stdin, unless stdin is a terminal and images
 # alone are being judged.
-if ! $HAVE_STATE; then
-  if [ ! -t 0 ]; then
-    cat > "$tmp/state.txt"
-    STATE_FILE="$tmp/state.txt"
-  elif [ "${#images[@]}" -eq 0 ]; then
+if ! ${HAVE_STATE}; then
+  if [[ ! -t 0 ]]; then
+    cat > "${tmp}/state.txt"
+    STATE_FILE="${tmp}/state.txt"
+  elif [[ "${#images[@]}" -eq 0 ]]; then
     die "no text to judge: give -s, -f or pipe it in (see -h)"
   fi
 fi
 
-if [ -z "${AI_STACK_API_KEY:-}" ]; then
+if [[ -z "${AI_STACK_API_KEY:-}" ]]; then
   AI_STACK_API_KEY=$("$(dirname "${BASH_SOURCE[0]}")/ai-key" cli 2>/dev/null || true)
 fi
 
 auth=()
-[ -n "${AI_STACK_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $AI_STACK_API_KEY")
+[[ -n "${AI_STACK_API_KEY:-}" ]] && auth=(-H "Authorization: Bearer ${AI_STACK_API_KEY}")
 
 # The images travel base64-encoded inside the JSON, far too large for a command
 # line, so python3 writes the request to a file for curl to post.
-python3 - "$MODEL" "$STATE" "$STATE_FILE" "$tmp/req.json" "${#images[@]}" \
+python3 - "${MODEL}" "${STATE}" "${STATE_FILE}" "${tmp}/req.json" "${#images[@]}" \
   ${images[@]+"${images[@]}"} "${questions[@]}" <<'PY' || exit 1
 import base64, json, re, sys
 model, state, state_file, out, n_images, *rest = sys.argv[1:]
@@ -170,9 +171,9 @@ json.dump(req, open(out, "w"))
 PY
 
 curl -s --max-time 900 -H 'Content-Type: application/json' ${auth[@]+"${auth[@]}"} \
-  -d "@$tmp/req.json" "$URL/systemone" > "$tmp/answer" || true
+  -d "@${tmp}/req.json" "${URL}/systemone" > "${tmp}/answer" || true
 
-python3 - "$tmp/answer" "$RAW" <<'PY'
+python3 - "${tmp}/answer" "${RAW}" <<'PY'
 import json, re, sys
 raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 try:

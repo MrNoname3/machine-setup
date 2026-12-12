@@ -23,17 +23,17 @@ warn() { echo "gtasa-intro: $*" >&2; }
 
 exe_set() { # exe on|off
 	case $2:$(sha256sum < "$1" | cut -d' ' -f1) in
-	on:"$EXE_ORIG") printf '\000' ;;
-	off:"$EXE_PATCHED") printf '\040' ;;
-	on:"$EXE_PATCHED" | off:"$EXE_ORIG") return 0 ;;
+	on:"${EXE_ORIG}") printf '\000' ;;
+	off:"${EXE_PATCHED}") printf '\040' ;;
+	on:"${EXE_PATCHED}" | off:"${EXE_ORIG}") return 0 ;;
 	*) warn "unknown gta-sa.exe build, left as it is"; return 0 ;;
-	esac | dd of="$1" bs=1 seek="$EXE_OFFSET" conv=notrunc status=none
+	esac | dd of="$1" bs=1 seek="${EXE_OFFSET}" conv=notrunc status=none
 }
 
 exe_status() {
 	case $(sha256sum < "$1" | cut -d' ' -f1) in
-	"$EXE_ORIG") echo "exe: original (intro skipped)" ;;
-	"$EXE_PATCHED") echo "exe: patched (intro plays)" ;;
+	"${EXE_ORIG}") echo "exe: original (intro skipped)" ;;
+	"${EXE_PATCHED}") echo "exe: patched (intro plays)" ;;
 	*) echo "exe: unknown build" ;;
 	esac
 }
@@ -41,7 +41,7 @@ exe_status() {
 # Rewrites the merit (bytes 5-8 of FilterData) in both registry views.
 reg_set() { # system.reg merit
 	[ -f "$1" ] || { warn "no $1 yet; run the game once"; return 0; }
-	key=$FILTER merit=$2 awk '
+	key=${FILTER} merit=$2 awk '
 		/^\[/ { in_key = index($0, ENVIRON["key"]) > 0 }
 		in_key && /^"FilterData"=hex:02,00,00,00,/ {
 			$0 = substr($0, 1, 29) ENVIRON["merit"] substr($0, 41)
@@ -55,18 +55,19 @@ reg_set() { # system.reg merit
 }
 
 reg_status() {
-	key=$FILTER awk '
+	key=${FILTER} awk '
 		/^\[/ { in_key = index($0, ENVIRON["key"]) > 0 }
 		in_key && /^"FilterData"=hex:/ { print "registry: merit " substr($0, 30, 11) }' "$1"
 }
 
 run() { # mode game_dir compatdata
 	exe=$2/gta-sa.exe reg=$3/pfx/system.reg
-	[ -f "$exe" ] || { warn "no $exe"; return 1; }
+	[ -f "${exe}" ] || { warn "no ${exe}"; return 1; }
 	case $1 in
-	apply) exe_set "$exe" on; reg_set "$reg" "$MERIT_OFF" ;;
-	revert) exe_set "$exe" off; reg_set "$reg" "$MERIT_WINE" ;;
-	status) exe_status "$exe"; [ ! -f "$reg" ] || reg_status "$reg" ;;
+	apply) exe_set "${exe}" on; reg_set "${reg}" "${MERIT_OFF}" ;;
+	revert) exe_set "${exe}" off; reg_set "${reg}" "${MERIT_WINE}" ;;
+	status) exe_status "${exe}"; [ ! -f "${reg}" ] || reg_status "${reg}" ;;
+		*) ;;
 	esac
 }
 
@@ -86,11 +87,12 @@ apply | revert | status)
 	;;
 *)
 	for arg; do
-		case $arg in
+		case ${arg} in
 		*/gta-sa.exe)
-			run apply "$(dirname "$arg")" "${STEAM_COMPAT_DATA_PATH:?}" || true
+			run apply "$(dirname "${arg}")" "${STEAM_COMPAT_DATA_PATH:?}" || true
 			break
 			;;
+			*) ;;
 		esac
 	done
 	exec "$@"

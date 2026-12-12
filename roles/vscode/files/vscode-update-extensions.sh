@@ -4,12 +4,12 @@
 # The code CLI's own --update-extensions also updates pinned ones. A running
 # VS Code updates its extensions itself, so the run is skipped then.
 set -eu
-if [ -f "$HOME/.vscode/extensions/extensions.json" ]; then
+if [ -f "${HOME}/.vscode/extensions/extensions.json" ]; then
   code=code
-  list="$HOME/.vscode/extensions/extensions.json"
-elif [ -f "$HOME/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json" ]; then
+  list="${HOME}/.vscode/extensions/extensions.json"
+elif [ -f "${HOME}/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json" ]; then
   code="flatpak run --command=code com.visualstudio.code"
-  list="$HOME/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json"
+  list="${HOME}/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json"
 else
   exit 0
 fi
@@ -23,15 +23,15 @@ import json, sys
 for e in json.load(open(sys.argv[1])):
     if bool(e.get("metadata", {}).get("pinned")) == (sys.argv[2] == "pinned"):
         print(e["identifier"]["id"], e["version"])
-' "$list" "$1"
+' "${list}" "$1"
 }
 set --
 for id in $(extensions unpinned | cut -d' ' -f1); do
-  set -- "$@" --install-extension "$id"
+  set -- "$@" --install-extension "${id}"
 done
 if [ $# -gt 0 ]; then
   # The CLI's own Node deprecation warning says nothing about the extensions.
-  NODE_OPTIONS=--no-deprecation $code "$@" --force
+  NODE_OPTIONS=--no-deprecation ${code} "$@" --force
 fi
 # The CLI only marks a replaced version obsolete, for VS Code's next start to
 # delete; the ones no process runs from, such as a terminal agent, go now.
@@ -61,5 +61,5 @@ if obsolete:
     json.dump(obsolete, open(mark, "w"), separators=(",", ":"))
 else:
     os.remove(mark)
-' "$(dirname "$list")"
+' "$(dirname "${list}")"
 extensions pinned | sed 's/^/Pinned, not updated: /'
