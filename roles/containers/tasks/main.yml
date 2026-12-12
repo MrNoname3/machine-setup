@@ -168,7 +168,7 @@
 
 
 # ===========================================================================
-# Every host: a weekly user timer that removes replaced and dangling images, as
+# Every host: a user timer that removes replaced and dangling images, as
 # each pull of a new tag (a CI job image after a version bump) leaves the old
 # one behind.
 # ===========================================================================
