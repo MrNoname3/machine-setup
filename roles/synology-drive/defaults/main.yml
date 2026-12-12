@@ -8,9 +8,8 @@ synology_drive_build: "17892"
 synology_drive_base_url: "https://global.synologydownload.com/download/Utility/SynologyDriveClient"
 synology_drive_url: "{{ synology_drive_base_url }}/{{ synology_drive_version }}/Ubuntu/Installer/synology-drive-client-{{ synology_drive_build }}.x86_64.deb"
 
-# Bind-mount Synology Drive subfolders onto the home XDG directories, mirroring
-# the desktop's /etc/fstab. Sources live under the synced ~/SynologyDrive (on the
-# encrypted root for now); 'nofail' keeps boot resilient if a folder is missing.
+# Bind-mount subfolders of the synced ~/SynologyDrive onto the home XDG
+# directories; 'nofail' keeps the boot going if a folder is missing.
 synology_home: "/home/{{ primary_user }}"
 synology_binds:
   - { src: "SynologyDrive/OneDrive/Desktop", path: "Desktop" }

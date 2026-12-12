@@ -36,9 +36,8 @@
     state: absent
   notify: Rebuild initramfs
 
-# The machine used to unlock over a USB-ethernet adapter whose slow link needed
-# its drivers force-loaded early; the adapter is gone (built-in port now), so
-# clean those lines up wherever they still exist.
+# Removes the early-loaded USB-ethernet drivers an unlock over a USB adapter
+# needed; the unlock goes through the built-in port.
 - name: Remove the legacy USB-ethernet force-load from the initramfs
   ansible.builtin.lineinfile:
     path: /etc/initramfs-tools/modules
