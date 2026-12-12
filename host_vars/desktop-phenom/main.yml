@@ -1,7 +1,7 @@
 ---
 # Per-host settings for desktop-phenom: an AMD Phenom X4 desktop (AM2+, DDR2,
-# legacy BIOS) with an NVIDIA GT 1030, running Linux Mint with Cinnamon on a
-# LUKS-encrypted SSD.
+# legacy BIOS) with an NVIDIA card (its inventory group picks the driver),
+# running Linux Mint with Cinnamon on a LUKS-encrypted SSD.
 #
 # Machine-local values (ssh_port, wg_home_gateway_macs) live in local.yml next
 # to this file — untracked by git (see the pre_tasks in site.yml).
