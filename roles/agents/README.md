@@ -31,7 +31,8 @@ reaches the agents at once and `git pull` is the whole update.
 Skill commands are called by their full path,
 `~/.claude/skills/<name>/<command>`: the bare name needs `~/.local/bin` on
 PATH, which several shells here lack, and opencode's sandboxing rule refuses a
-bare name outside the skill's own directory. The `github` skill's image,
+bare name outside the skill's own directory. Each command is `<command>.sh`,
+with a `<command>` symlink beside it for that path. The `github` skill's image,
 volume and labels keep the `ai-stack-` prefix they started with, so an
 existing gh login stays in use.
 
