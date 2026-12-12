@@ -62,7 +62,9 @@ gate_shellcheck() {
   local sh_templates
   mapfile -t sh_templates < <(git ls-files '*.sh.j2')
   if [[ "${#sh_templates[@]}" -gt 0 ]]; then
-    "${VENV}/bin/python" scripts/lib/shellcheck-templates.py "${VENV}/bin/shellcheck" "${sh_templates[@]}"
+    # Rendered outside the repository, where its .shellcheckrc is not found.
+    SHELLCHECK_OPTS="--rcfile=${PWD}/.shellcheckrc ${SHELLCHECK_OPTS:-}" \
+      "${VENV}/bin/python" scripts/lib/shellcheck-templates.py "${VENV}/bin/shellcheck" "${sh_templates[@]}"
   else
     echo "OK (0 templates)"
   fi
