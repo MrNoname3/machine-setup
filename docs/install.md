@@ -89,9 +89,10 @@ tablet-miix`.
 4. **AppImages** — `--tags appimages -e ansible_become=false -e
    appimages_install_missing=true`.
 5. **KeePassXC** — unlock the database so it serves the SSH keys.
-6. **Services from other repositories** — once git can push to the forge,
-   clone `ai-stack` and `gitea-act-runner` into `~/Projects` and run their
-   `scripts/setup.sh`; `ai-stack` also provides the Claude Code skills.
+6. **Services** — the CI runner: `--tags ci-runner -e ansible_become=false`,
+   which asks for a registration token ([ci-runner](../roles/ci-runner/README.md)).
+   Once git can push to the forge, clone `ai-stack` into `~/Projects` and run
+   its `scripts/setup.sh`; it also provides the Claude Code skills.
 7. **Manual by choice**:
    - virtualization: `ujust setup-virtualization`; virt-manager then connects
      to *QEMU/KVM User session* (`qemu:///session`)

@@ -1,0 +1,23 @@
+---
+# A restart cancels every job in progress, so it waits for the running ones.
+- name: Wait for the runner's jobs
+  listen: Restart the runner
+  ansible.builtin.shell: |
+    set -o pipefail
+    podman ps --filter name=GITEA-ACTIONS-TASK- --format '{%raw%}{{.Names}}{%endraw%}' | wc -l
+  args:
+    executable: /bin/bash
+  become: false
+  register: ci_runner_jobs
+  until: ci_runner_jobs.stdout | int == 0
+  retries: 120
+  delay: 30
+  changed_when: false
+
+- name: Restart the runner
+  ansible.builtin.systemd_service:
+    name: gitea-runner.service
+    scope: user
+    state: restarted
+    daemon_reload: true
+  become: false

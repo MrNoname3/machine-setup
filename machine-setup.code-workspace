@@ -23,10 +23,10 @@
 		},
 		// Point the Ansible extension at this repo's config (relative, portable).
 		"ansible.ansible.useFullyQualifiedCollectionNames": true,
-		// work/ stays visible in the explorer; its downloads and images are kept
-		// out of search and file watching.
-		"search.exclude": { "work/**": true },
-		"files.watcherExclude": { "**/work/**": true },
+		// work/ and containers/ stay visible in the explorer; their downloads,
+		// images and the services' data are kept out of search and file watching.
+		"search.exclude": { "work/**": true, "containers/**": true },
+		"files.watcherExclude": { "**/work/**": true, "**/containers/**": true },
 		"files.trimTrailingWhitespace": true,
 		"files.insertFinalNewline": true
 	},

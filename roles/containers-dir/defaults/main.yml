@@ -1,0 +1,6 @@
+---
+# containers/: the services' state, untracked here and a local-only git
+# repository of its own (see README.md). The author of the commits the
+# playbook makes there:
+containers_dir_git_name: machine-setup
+containers_dir_git_email: machine-setup@localhost

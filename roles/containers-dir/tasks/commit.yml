@@ -1,0 +1,18 @@
+---
+# Records what this run deployed in containers/, with the revision of this
+# repository it came from.
+- name: Commit the deployed state of containers/
+  become: false
+  vars:
+    revision: >-
+      {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' describe --always --dirty') }}
+  ansible.builtin.shell: |
+    set -eu
+    cd {{ containers_dir | quote }}
+    [ -z "$(git status --porcelain)" ] && exit 0
+    git add -A
+    git commit -q -m "deployed machine-setup@{{ revision }}"
+    echo committed
+  register: containers_dir_deploy_commit
+  changed_when: "'committed' in containers_dir_deploy_commit.stdout"
+  when: not ansible_check_mode

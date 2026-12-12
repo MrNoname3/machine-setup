@@ -1,0 +1,5 @@
+# Pins the runner's image and pulls it before gitea-runner.container starts.
+# Renovate proposes a new version as a pull request, the single update path:
+# AutoUpdate=registry would move the runner out from under the pin.
+[Image]
+Image=docker.io/gitea/runner:6.2.0

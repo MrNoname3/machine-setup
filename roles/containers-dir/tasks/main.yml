@@ -1,0 +1,42 @@
+---
+# Prepares containers/ before a service role deploys into it. The service roles
+# import this, and tasks_from: commit after their deploy.
+- name: Prepare the containers repository
+  become: false
+  block:
+    - name: Create the containers directory
+      ansible.builtin.file:
+        path: "{{ containers_dir }}"
+        state: directory
+        mode: "0750"
+
+    # The git module only clones; a new, local-only repository needs git init.
+    - name: Create the containers repository # noqa: command-instead-of-module
+      ansible.builtin.command: git init -q -b main {{ containers_dir | quote }}
+      args:
+        creates: "{{ containers_dir }}/.git"
+
+    - name: Set the author of the playbook's commits
+      community.general.git_config:
+        scope: local
+        repo: "{{ containers_dir }}"
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+      loop:
+        - { key: user.name, value: "{{ containers_dir_git_name }}" }
+        - { key: user.email, value: "{{ containers_dir_git_email }}" }
+      when: not ansible_check_mode
+
+    # What the services changed since the last run gets a commit of its own, so
+    # the deploy commit holds only what the playbook did.
+    - name: Commit what the services changed
+      ansible.builtin.shell: |
+        set -eu
+        cd {{ containers_dir | quote }}
+        [ -z "$(git status --porcelain)" ] && exit 0
+        git add -A
+        git commit -q -m "service changes"
+        echo committed
+      register: containers_dir_service_commit
+      changed_when: "'committed' in containers_dir_service_commit.stdout"
+      when: not ansible_check_mode

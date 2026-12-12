@@ -21,6 +21,7 @@ roles_enabled:
   - kde             # Plasma tweaks (audited System Settings) + user services
   - vscode          # user settings for the flatpak VS Code (install via flatpaks)
   - containers      # rootless Podman user services (stack ships with the image)
+  - ci-runner       # a Gitea Actions runner (limits below)
   - storage         # encrypted data disks (storage_disks below; needs root)
   - journal         # cap the systemd journal and core dumps (needs root)
   - connectivity-check  # no captive-portal probe to Fedora (needs root)
@@ -296,3 +297,9 @@ brew_packages:
   - htop
   - midnight-commander
   - anomalyco/tap/opencode-v2    # opencode coding agent, from its vendor's tap
+
+# The Gitea Actions runner's limits, sized from measured jobs (see
+# roles/ci-runner/README.md).
+ci_runner_capacity: 4
+ci_runner_job_memory: 2g
+ci_runner_job_cpus: "3"
