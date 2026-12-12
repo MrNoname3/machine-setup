@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs inside the new root file system, after every package is installed.
 set -eu
+: "${TI_HOSTNAME:?}" "${TI_USER:?}"
 
 # The overlay's deb822 list, with updates and security, replaces this one.
 rm -f /etc/apt/sources.list

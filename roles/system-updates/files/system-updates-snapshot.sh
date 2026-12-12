@@ -23,7 +23,7 @@ echo "$updates"
 # The upgrade runs apt-get install --assume-yes, which removes whatever the new
 # versions conflict with, such as a library whose other architecture stays
 # behind; such an upgrade is not run.
-# shellcheck disable=SC2086
+# shellcheck disable=SC2086  # one option per word, as above
 removals=$(/usr/bin/mintupdate-cli upgrade --dry-run $options | sed -n 's/^Remv \([^ ]*\).*/\1/p')
 if [ -n "$removals" ]; then
   echo "the upgrade would remove packages, so it is not run: $(echo "$removals" | paste -sd' ')" >&2

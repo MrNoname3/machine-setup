@@ -164,11 +164,10 @@ cmd_list() {
 cmd_rm() {
   case "${1:-}" in
     --all)
-      local names
-      names=$("${PODMAN[@]}" ps -aq --filter "label=$LABEL=1" 2>/dev/null || true)
-      if [ -n "$names" ]; then
-        # shellcheck disable=SC2086  # deliberate word splitting: one id per line
-        "${PODMAN[@]}" rm -f --time 0 $names >/dev/null && printf '%s: removed all boxes\n' "$SELF"
+      local ids
+      mapfile -t ids < <("${PODMAN[@]}" ps -aq --filter "label=$LABEL=1" 2>/dev/null || true)
+      if [ "${#ids[@]}" -gt 0 ]; then
+        "${PODMAN[@]}" rm -f --time 0 "${ids[@]}" >/dev/null && printf '%s: removed all boxes\n' "$SELF"
       else
         printf '%s: no boxes to remove\n' "$SELF"
       fi

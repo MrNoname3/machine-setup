@@ -202,9 +202,8 @@ write_status "started"
 while :; do
   if read -r -t "$WATCHDOG_S" -u 3 line; then
     [ -z "$line" ] && continue
-    # shellcheck disable=SC2086
-    set -- $line
-    handle "$@"
+    read -r -a words <<<"$line"
+    handle "${words[@]}"
   else
     log "WATCHDOG: no command for ${WATCHDOG_S}s -- reverting and exiting"
     exit 0

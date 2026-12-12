@@ -93,8 +93,8 @@ while read -r label load scale sched sets opts; do
   log "[$n/$total] $label: $load $scale sched=$(sed -E 's/.*\[(.*)\].*/\1/' "$q") settings=$sets opts=$opts" \
       "dm-crypt=${crypt:-none} discard_max=$(cat "/sys/block/$IOTEST_FS/queue/discard_max_bytes")" \
       "mount=[$(findmnt -no OPTIONS "$IOTEST_MNT")]"
-  # shellcheck disable=SC2086
-  as_user timeout -k 30 1800 "$here/run.sh" "$res/$label" "$load" "$scale" $opts >/dev/null 2>&1
+  read -r -a opt_words <<<"$opts"
+  as_user timeout -k 30 1800 "$here/run.sh" "$res/$label" "$load" "$scale" "${opt_words[@]}" >/dev/null 2>&1
   log "[$n/$total] $label exit=$?"
   restore
   sleep 30

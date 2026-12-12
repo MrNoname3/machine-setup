@@ -19,5 +19,5 @@ if [ -n "$others" ]; then
   echo "kept the headers of removed kernels: purging them would also remove $(echo "$others" | paste -sd' ')" >&2
   exit 0
 fi
-# shellcheck disable=SC2086
+# shellcheck disable=SC2086  # one package name per word
 apt-get purge -y -q $orphans

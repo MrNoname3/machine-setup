@@ -150,7 +150,7 @@ done < <(listed packages)
 if [ "$CMD" = check ]; then
   [ "$(id -u)" = 0 ] || die "check runs as root"
   # shellcheck source=/dev/null
-  [ "$(. /etc/os-release && echo "$ID")" = ubuntu ] || die "check runs on Ubuntu"
+  [ "$(. /etc/os-release && echo "${ID:-}")" = ubuntu ] || die "check runs on Ubuntu"
   in_source "$OUT" "${items[@]}"
   exit
 fi

@@ -48,7 +48,7 @@ OD="$DEV/pp_od_clk_voltage"
 measured_mv() { cat "$HWMON/in0_input" 2>/dev/null || echo "?"; }
 
 show_status() {
-  echo "device        : $(basename "$(dirname "$DEV")")  ($(cat "$DEV/uevent" | sed -n 's/^PCI_SLOT_NAME=//p'))"
+  echo "device        : $(basename "$(dirname "$DEV")")  ($(sed -n 's/^PCI_SLOT_NAME=//p' "$DEV/uevent"))"
   echo "power cap     : $(( $(cat "$HWMON/power1_cap") / 1000000 ))W  (stock $(( $(cat "$HWMON/power1_cap_default") / 1000000 ))W)"
   if [ -r "$OD" ]; then
     echo "voltage offset: $(awk '/^OD_VDDGFX_OFFSET:/{getline; print; exit}' "$OD") (as reported)"

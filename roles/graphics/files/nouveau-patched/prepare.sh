@@ -39,7 +39,7 @@ fi
 # Mint names the Ubuntu release it is built on in upstream-release.
 # shellcheck disable=SC1091 # the system's own release files
 if [ -r /etc/upstream-release/lsb-release ]; then
-  CODENAME=$(. /etc/upstream-release/lsb-release && echo "$DISTRIB_CODENAME")
+  CODENAME=$(. /etc/upstream-release/lsb-release && echo "${DISTRIB_CODENAME:?}")
 else
   CODENAME=$(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
 fi

@@ -6,7 +6,7 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 
 apt-get update
-case $MLT_DRIVER in
+case ${MLT_DRIVER:?} in
   390)
     # linux-generic and the nvidia-390 metapackage follow the same kernel release.
     apt-get install -y --no-install-recommends \
