@@ -31,6 +31,7 @@ DDR4 only: DDR5 moved the fields this parses to different offsets.
 """
 import glob
 import sys
+from typing import Any
 
 # JEDEC JEP106 manufacturer identifiers, as (bank, code). Only the ones likely
 # to appear on a memory module are listed; anything else prints as raw bytes.
@@ -45,27 +46,28 @@ DDR4 = 0x0C
 DEVICE_TYPES = {0x0B: "DDR3", 0x0C: "DDR4", 0x11: "DDR5", 0x12: "DDR5"}
 
 
-def manufacturer(spd, off):
+def manufacturer(spd: bytes, off: int) -> str:
     """Decode a JEP106 id pair: continuation count, then code. Both carry an
     odd-parity bit in the top position, which is not part of the value."""
     bank = (spd[off] & 0x7F) + 1
     code = spd[off + 1] & 0x7F
-    raw = "%02X-%02X" % (spd[off], spd[off + 1])
+    raw = f"{spd[off]:02X}-{spd[off + 1]:02X}"
     name = JEDEC.get((bank, code))
-    return "%s [%s]" % (name, raw) if name else raw
+    return f"{name} [{raw}]" if name else raw
 
 
-def decode(path):
+def decode(path: str) -> tuple[dict[str, Any] | None, str | None]:
     with open(path, "rb") as fh:
         d = fh.read()
     if len(d) < 512:
-        return None, "SPD image too short (%d bytes)" % len(d)
+        return None, f"SPD image too short ({len(d)} bytes)"
     if d[2] != DDR4:
-        return None, "not DDR4 (device type 0x%02x, %s)" % (
-            d[2], DEVICE_TYPES.get(d[2], "unknown"))
+        return None, f"not DDR4 (device type 0x{d[2]:02x}, {DEVICE_TYPES.get(d[2], 'unknown')})"
 
     mtb = 0.125                       # medium timebase, nanoseconds
-    signed = lambda b: b - 256 if b > 127 else b   # fine timebase correction
+
+    def signed(b: int) -> int:  # fine timebase correction
+        return b - 256 if b > 127 else b
 
     tck = d[18] * mtb + signed(d[125]) * 0.001
     if tck <= 0:
@@ -76,16 +78,18 @@ def decode(path):
     tras = (((d[27] & 0x0F) << 8) | d[28]) * mtb
     trc = ((((d[27] & 0xF0) >> 4) << 8) | d[29]) * mtb + signed(d[120]) * 0.001
     trfc = (d[30] | (d[31] << 8)) * mtb
-    clk = lambda t: round(t / tck)
+
+    def clk(t: float) -> int:
+        return round(t / tck)
 
     return {
         "part": d[329:349].decode("ascii", "replace").strip(),
         "module_mfr": manufacturer(d, 320),
         "dram_mfr": manufacturer(d, 350),
-        "made": "%02x/%02x" % (d[324], d[323]),      # week/year, BCD
-        "rev": "0x%02x" % d[349],
-        "speed": "%d MT/s" % round(2000.0 / tck),
-        "cl": "CL%d-%d-%d-%d" % (clk(taa), clk(trcd), clk(trp), clk(tras)),
+        "made": f"{d[324]:02x}/{d[323]:02x}",      # week/year, BCD
+        "rev": f"0x{d[349]:02x}",
+        "speed": f"{round(2000.0 / tck)} MT/s",
+        "cl": f"CL{clk(taa)}-{clk(trcd)}-{clk(trp)}-{clk(tras)}",
         "tRC": clk(trc),
         "tRFC_ns": round(trfc),
         "tRFC_clk": clk(trfc),
@@ -94,18 +98,19 @@ def decode(path):
     }, None
 
 
-def main():
+def main() -> None:
     paths = sorted(glob.glob("/sys/bus/i2c/devices/*/eeprom"))
     if not paths:
         sys.exit("no SPD chips exposed. Bind a driver (ee1004 for DDR4) and "
                  "check that the SMBus controller module is loaded.")
 
-    modules, skipped = [], []
+    modules: list[dict[str, Any]] = []
+    skipped: list[tuple[str, str | None]] = []
     for path in paths:
         try:
             mod, why = decode(path)
         except PermissionError:
-            sys.exit("cannot read %s -- run as root." % path)
+            sys.exit(f"cannot read {path} -- run as root.")
         except OSError as exc:
             skipped.append((path, str(exc)))
             continue
@@ -115,16 +120,16 @@ def main():
             skipped.append((path, why))
 
     for path, why in skipped:
-        print("skipped %s: %s" % (path, why))
+        print(f"skipped {path}: {why}")
     if not modules:
         sys.exit("no readable DDR4 modules found.")
 
     columns = ["part", "module_mfr", "dram_mfr", "made", "rev", "speed", "cl",
                "tRC", "tRFC_ns", "tRFC_clk", "xmp", "serial"]
     width = max(len(c) for c in columns) + 2
-    print("\n%d module(s)\n" % len(modules))
+    print(f"\n{len(modules)} module(s)\n")
     for col in columns:
-        print(("%-*s" % (width, col)) + "".join("%-22s" % m[col] for m in modules))
+        print(f"{col:<{width}}" + "".join(f"{m[col]!s:<22}" for m in modules))
     print()
 
     # Only the fields the controller has to reconcile across modules.

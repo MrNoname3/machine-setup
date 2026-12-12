@@ -10,7 +10,12 @@ same with rows two apart. A whole picture scores around zero or below; one
 whose two fields come from different pictures scores in the tens or more.
 Prints the rounds far above the median and saves every round's highest score
 into results/combing-NAME.json."""
-import json, random, statistics, sys, time
+import json
+import random
+import statistics
+import sys
+import time
+from typing import Any
 
 sys.dont_write_bytecode = True
 import browser_test as bt  # noqa: E402
@@ -36,7 +41,7 @@ v.requestVideoFrameCallback(tick);
 return 1})()"""
 
 
-def main():
+def main() -> None:
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     name, rounds = sys.argv[1], int(sys.argv[2])
@@ -45,19 +50,20 @@ def main():
     e0 = bt.gpu_errors()
     cdp = bt.start(env, flags)
     random.seed(3)
-    rows, errors = [], []
+    rows: list[dict[str, Any]] = []
+    errors: list[str] = []
     for n in range(rounds):
         clip = random.choice(bt.CLIPS)
         cdp.send("Page.navigate", {"url": f"{bt.WEB}/video.html?src={clip}"})
         time.sleep(0.3)
         cdp.js(PROBE)
         time.sleep(random.uniform(2.0, 4.0))
-        scores = json.loads(cdp.js("JSON.stringify(window.__comb||[])") or "[]")
+        scores: list[list[float]] = json.loads(cdp.js("JSON.stringify(window.__comb||[])") or "[]")
         cdp.send("Page.navigate", {"url": f"{bt.WEB}/red.html"})
         time.sleep(0.5)
         top = max(scores, key=lambda s: s[1]) if scores else [0, 0]
         rows.append({"round": n, "clip": clip, "frames": len(scores), "at": top[0], "max": top[1]})
-        errors = bt.gpu_errors()[len(e0):]
+        errors = (bt.gpu_errors() or [])[len(e0 or []):]
         if errors:
             break
     bt.stop()

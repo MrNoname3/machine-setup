@@ -7,7 +7,13 @@ Wayland session (chosen by XDG_SESSION_TYPE, or BT_WAYLAND=1/0):
   run.py stress NAME MINUTES [--env K=V ...] [-- BRAVE_FLAGS...]
 
 See README.md for what each one measures."""
-import json, os, subprocess, sys, time, urllib.request
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from typing import Any
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the sources
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +21,7 @@ import browser_test as bt  # noqa: E402
 
 WAYLAND = os.environ.get("BT_WAYLAND", "1" if os.environ.get("XDG_SESSION_TYPE") == "wayland" else "0") == "1"
 if WAYLAND:
-    import wayland  # noqa: E402,F401
+    import wayland  # noqa: F401  # pyright: ignore[reportUnusedImport]  (it replaces the X11 parts)
 import stress  # noqa: E402
 
 # The instant the picture check pauses at, clear of frame boundaries and of
@@ -34,8 +40,9 @@ QUALITY = ("(()=>{const v=document.getElementById('v'),q=v.getVideoPlaybackQuali
            "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames]})()")
 
 
-def parse(args):
-    env, flags = {}, []
+def parse(args: list[str]) -> tuple[dict[str, str], list[str]]:
+    env: dict[str, str] = {}
+    flags: list[str] = []
     while args and args[0] == "--env":
         k, v = args[1].split("=", 1)
         env[k] = v
@@ -47,13 +54,14 @@ def parse(args):
     return env, flags
 
 
-def play(cdp, clip, settle):
+def play(cdp: bt.CDP, clip: str, settle: float) -> tuple[Any, Any, list[str]]:
     """Open the clip; the decoder Chromium picked and the errors it logged."""
     cdp.events.clear()
     cdp.send("Media.enable")
     cdp.send("Page.navigate", {"url": f"{bt.WEB}/{os.environ.get('BT_PAGE', 'video.html')}?src={clip}"})
     cdp.pump(settle)
-    props, errors = {}, []
+    props: dict[str, Any] = {}
+    errors: list[str] = []
     for e in cdp.events:
         if e.get("method") == "Media.playerPropertiesChanged":
             for p in e["params"]["properties"]:
@@ -65,13 +73,14 @@ def play(cdp, clip, settle):
     return props.get("kVideoDecoderName"), props.get("kIsPlatformVideoDecoder"), errors
 
 
-def picture(cdp, clip):
+def picture(cdp: bt.CDP, clip: str) -> float | None:
     """Share of grid cells where the paused video differs from the clip's
     reference frame, or None without one. The reference image takes the
     video's place on the page, so both fill the same box."""
     ref = f"{clip}.ref.png"
     try:
-        urllib.request.urlopen(f"{bt.WEB}/{ref}", timeout=2)
+        with urllib.request.urlopen(f"{bt.WEB}/{ref}", timeout=2):
+            pass
     except OSError:
         return None
     cdp.js("new Promise(r=>{const v=document.getElementById('v');v.pause();"
@@ -83,19 +92,21 @@ def picture(cdp, clip):
            f"i.src='{ref}';document.getElementById('v').replaceWith(i)}})")
     time.sleep(1)
     want = bt.cell_means(bt.region(bt.screen(), *REF_REGION))
-    bad = sum(max(abs(a - b) for a, b in zip(p, q)) > CELL_DIFF for p, q in zip(shown, want))
+    bad = sum(max(abs(a - b) for a, b in zip(p, q, strict=True)) > CELL_DIFF
+              for p, q in zip(shown, want, strict=True))
     return round(bad / len(want), 2)
 
 
-def video(name, env, flags):
+def video(name: str, env: dict[str, str], flags: list[str]) -> None:
     """Per clip: decoder, CPU of the whole browser, a picture that is neither
     white nor black and moves, and whether it is the clip's picture at all."""
-    res = {"name": name, "env": env, "flags": flags, "wayland": WAYLAND}
+    res: dict[str, Any] = {"name": name, "env": env, "flags": flags, "wayland": WAYLAND}
     cdp = bt.start(env, flags)
     time.sleep(3)
     try:
         res["gpu"] = bt.gpu_info()
-        res["video"] = []
+        rows: list[dict[str, Any]] = []
+        res["video"] = rows
         for clip in bt.CLIPS:
             dec, platform, errors = play(cdp, clip, 6)
             t0, c0 = time.time(), bt.cgroup_usec()
@@ -107,10 +118,10 @@ def video(name, env, flags):
             cpu = (bt.cgroup_usec() - c0) / 1e6 / (time.time() - t0) * 100
             wrong = picture(cdp, clip)
             verdict = "no reference" if wrong is None else "ok" if wrong <= WRONG_SHARE else "WRONG"
-            res["video"].append({
+            rows.append({
                 "clip": clip, "picture": verdict, "decoder": dec, "platform_decoder": platform, "errors": errors[:5],
                 "cpu_pct": round(cpu), "white": round(s2["white"], 2), "black": round(s2["black"], 2),
-                "moving": round(sum(a != b for a, b in zip(s1["sig"], s2["sig"])) / len(s1["sig"]), 2),
+                "moving": round(sum(a != b for a, b in zip(s1["sig"], s2["sig"], strict=True)) / len(s1["sig"]), 2),
                 "frames": q1[1] - q0[1] if q0 and q1 else None,
                 "dropped": q1[2] - q0[2] if q0 and q1 else None,
                 "wrong_cells": wrong})
@@ -125,14 +136,15 @@ def video(name, env, flags):
     print(path)
 
 
-def quality(seconds, env, flags):
+def quality(seconds: float, env: dict[str, str], flags: list[str]) -> None:
     """Per clip, without screen reads: frames shown and dropped, and the CPU of
     the browser and of the compositor (cinnamon on Wayland, Xorg on X11)."""
     comp = "cinnamon" if WAYLAND else "Xorg"
     cpid = subprocess.run(["pgrep", "-o", "-x", comp], capture_output=True, text=True).stdout.strip()
 
-    def ticks():
-        f = open(f"/proc/{cpid}/stat").read().rsplit(")", 1)[1].split()
+    def ticks() -> int:
+        with open(f"/proc/{cpid}/stat") as fh:
+            f = fh.read().rsplit(")", 1)[1].split()
         return int(f[11]) + int(f[12])
     cdp = bt.start(env, flags)
     time.sleep(3)
@@ -150,7 +162,7 @@ def quality(seconds, env, flags):
         bt.stop()
 
 
-def main():
+def main() -> None:
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     bt.inhibit()

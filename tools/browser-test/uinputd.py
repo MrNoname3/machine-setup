@@ -6,7 +6,12 @@ first argument, one command per line:
   move X Y
   keys NAME...         press in order, release in reverse (Control_L t)
 It is kernel input, so it reaches Wayland clients as a real device would."""
-import fcntl, os, socket, struct, sys, time
+import fcntl
+import os
+import socket
+import struct
+import sys
+import time
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the sources
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,33 +44,40 @@ fcntl.ioctl(fd, UI_DEV_CREATE)
 time.sleep(1)
 
 
-def emit(t, c, v):
+def emit(t: int, c: int, v: int) -> None:
     os.write(fd, struct.pack("llHHi", 0, 0, t, c, v))
 
 
-def syn():
+def syn() -> None:
     emit(EV_SYN, 0, 0)
 
 
-def move(x, y):
+def move(x: int, y: int) -> None:
     emit(EV_ABS, 0, x)
     emit(EV_ABS, 1, y)
     syn()
 
 
-def click(x, y, b=1):
+def click(x: int, y: int, b: int = 1) -> None:
     move(x, y)
     time.sleep(0.05)
-    emit(EV_KEY, BTN[b], 1); syn(); time.sleep(0.05)
-    emit(EV_KEY, BTN[b], 0); syn()
+    emit(EV_KEY, BTN[b], 1)
+    syn()
+    time.sleep(0.05)
+    emit(EV_KEY, BTN[b], 0)
+    syn()
 
 
-def keys(names):
+def keys(names: list[str]) -> None:
     codes = [KEYS[n] for n in names]
     for c in codes:
-        emit(EV_KEY, c, 1); syn(); time.sleep(0.03)
+        emit(EV_KEY, c, 1)
+        syn()
+        time.sleep(0.03)
     for c in reversed(codes):
-        emit(EV_KEY, c, 0); syn(); time.sleep(0.03)
+        emit(EV_KEY, c, 0)
+        syn()
+        time.sleep(0.03)
 
 
 if os.path.exists(SOCK):

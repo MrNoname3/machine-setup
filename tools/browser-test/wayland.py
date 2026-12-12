@@ -2,14 +2,21 @@
 XTest input with Cinnamon's area screenshot over D-Bus (Spectacle's on KDE)
 and the virtual devices of uinputd.py, and starts Brave as a native Wayland
 client."""
-import os, socket, struct, subprocess, tempfile, time, zlib
+import os
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+import zlib
+
 import browser_test as bt
 
 os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
 SOCK = "/var/tmp/uinputd.sock"
 
 
-def _send(cmd):
+def _send(cmd: str) -> None:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         s.connect(SOCK)
@@ -20,7 +27,7 @@ def _send(cmd):
     s.close()
 
 
-def _png_rgb(data):
+def _png_rgb(data: bytes) -> bt.Region:
     pos, chunks, w, h, ct = 8, b"", 0, 0, 2
     while pos < len(data):
         n, typ = struct.unpack(">I4s", data[pos:pos + 8])
@@ -53,7 +60,7 @@ def _png_rgb(data):
     return w, h, bpp, out
 
 
-def _crop(shot, x, y, w, h):
+def _crop(shot: bt.Region, x: int, y: int, w: int, h: int) -> bt.Region:
     sw, _, bpp, px = shot
     out = bytearray()
     for yy in range(y, y + h):
@@ -61,22 +68,26 @@ def _crop(shot, x, y, w, h):
     return w, h, bpp, out
 
 
-def area_kde(x, y, w, h):
+def area_kde(x: int, y: int, w: int, h: int) -> bt.Region:
     """KWin hands screenshots only to the programs it trusts, Spectacle among
     them: a shot of the whole screen, cut to the area."""
-    fn = tempfile.mktemp(suffix=".png", dir="/var/tmp")
-    subprocess.run(["spectacle", "--background", "--nonotify", "--fullscreen", "--output", fn],
-                   check=True, capture_output=True)
-    with open(fn, "rb") as f:
-        data = f.read()
-    os.unlink(fn)
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as tmp:
+        fn = os.path.join(tmp, "shot.png")
+        subprocess.run(["spectacle", "--background", "--nonotify", "--fullscreen", "--output", fn],
+                       check=True, capture_output=True)
+        with open(fn, "rb") as f:
+            data = f.read()
     return _crop(_png_rgb(data), x, y, w, h)
 
 
-def area(x, y, w, h):
+def area(x: int, y: int, w: int, h: int) -> bt.Region:
     if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", ""):
         return area_kde(x, y, w, h)
-    fn = tempfile.mktemp(suffix=".png", dir="/var/tmp")
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as tmp:
+        return _png_rgb(_cinnamon_shot(os.path.join(tmp, "shot.png"), x, y, w, h))
+
+
+def _cinnamon_shot(fn: str, x: int, y: int, w: int, h: int) -> bytes:
     subprocess.run(["busctl", "--user", "call", "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ScreenshotArea",
                     "biiiibs", "false", str(x), str(y), str(w), str(h), "false", fn], check=True, capture_output=True)
     data = b""
@@ -89,33 +100,62 @@ def area(x, y, w, h):
         time.sleep(0.02)
     else:
         raise RuntimeError("no screenshot from Cinnamon")
-    os.unlink(fn)
-    return _png_rgb(data)
+    return data
 
 
-def region_stats(_shot, x0, y0, x1, y1, step=8):
+def region_stats(_shot: bt.Shot, x0: float, y0: float, x1: float, y1: float, step: int = 8) -> bt.RegionStats:
     W, H = bt.SCREEN_W, bt.SCREEN_H
     w, h, bpp, px = area(int(x0 * W), int(y0 * H), int((x1 - x0) * W), int((y1 - y0) * H))
     white = black = n = rs = gs = bs = 0
-    sig = []
+    sig: list[tuple[int, int, int]] = []
     for yy in range(0, h, step):
         for xx in range(0, w, step):
             o = (yy * w + xx) * bpp
             r, g, b = px[o], px[o + 1], px[o + 2]
-            n += 1; rs += r; gs += g; bs += b
+            n += 1
+            rs += r
+            gs += g
+            bs += b
             white += r > 235 and g > 235 and b > 235
             black += r < 20 and g < 20 and b < 20
             sig.append((r >> 4, g >> 4, b >> 4))
     return {"white": white / n, "black": black / n, "mean": (rs // n, gs // n, bs // n), "sig": sig}
 
 
-bt.screen = lambda: None
+def screen() -> bt.Shot:
+    return None
+
+
+def region(_shot: bt.Shot, x0: float, y0: float, x1: float, y1: float) -> bt.Region:
+    return area(int(x0 * bt.SCREEN_W), int(y0 * bt.SCREEN_H),
+                int((x1 - x0) * bt.SCREEN_W), int((y1 - y0) * bt.SCREEN_H))
+
+
+def move(x: int, y: int) -> None:
+    _send(f"move {x} {y}")
+
+
+def click(x: int, y: int, button: int = 1) -> None:
+    _send(f"click {x} {y} {button}")
+
+
+def keys(*names: str) -> None:
+    _send("keys " + " ".join(names))
+
+
+def session_env() -> dict[str, str]:
+    return {"WAYLAND_DISPLAY": os.environ.get("WAYLAND_DISPLAY", "wayland-0"), "XDG_SESSION_TYPE": "wayland"}
+
+
+def browser_flags() -> list[str]:
+    return [] if os.environ.get("BT_NO_OZONE") else ["--ozone-platform=wayland"]
+
+
+bt.screen = screen
 bt.region_stats = region_stats
-bt.region = lambda _shot, x0, y0, x1, y1: area(int(x0 * bt.SCREEN_W), int(y0 * bt.SCREEN_H),
-                                               int((x1 - x0) * bt.SCREEN_W), int((y1 - y0) * bt.SCREEN_H))
-bt.move = lambda x, y: _send(f"move {x} {y}")
-bt.click = lambda x, y, button=1: _send(f"click {x} {y} {button}")
-bt.keys = lambda *names: _send("keys " + " ".join(names))
-bt.session_env = lambda: {"WAYLAND_DISPLAY": os.environ.get("WAYLAND_DISPLAY", "wayland-0"),
-                          "XDG_SESSION_TYPE": "wayland"}
-bt.browser_flags = lambda: [] if os.environ.get("BT_NO_OZONE") else ["--ozone-platform=wayland"]
+bt.region = region
+bt.move = move
+bt.click = click
+bt.keys = keys
+bt.session_env = session_env
+bt.browser_flags = browser_flags

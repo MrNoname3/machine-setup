@@ -1,7 +1,13 @@
 """Freeze hunt: real input on a test Brave until its picture stops following
 or the kernel logs a GPU error. Each round does one action from ACTIONS and
 then reads the page colour in the middle of the screen."""
-import ctypes, os, random, subprocess, time
+import ctypes
+import os
+import random
+import subprocess
+import time
+from typing import Any
+
 import browser_test as bt
 
 # focus and minimise need X11 window management; the others work on Wayland too.
@@ -16,8 +22,8 @@ class XClientMessage(ctypes.Structure):
                 ("format", ctypes.c_int), ("data", ctypes.c_long * 5), ("pad", ctypes.c_long * 12)]
 
 
-def wm_message(win, atom, *data):
-    x11, _, d = bt._xlib()
+def wm_message(win: int, atom: str, *data: int) -> None:
+    x11, _, d = bt.xlib()
     x11.XInternAtom.restype = ctypes.c_ulong
     x11.XDefaultRootWindow.restype = ctypes.c_ulong
     ev = XClientMessage(type=33, send_event=1, display=d, window=win,
@@ -28,11 +34,11 @@ def wm_message(win, atom, *data):
     x11.XFlush(d)
 
 
-def x_windows():
+def x_windows() -> list[tuple[int, int, str]]:
     """(window, pid, class) of the X clients the window manager lists."""
     out = subprocess.run(["xprop", "-root", "_NET_CLIENT_LIST"], capture_output=True, text=True).stdout
     ids = [int(w.strip().rstrip(","), 16) for w in out.split("#")[1].split(",")] if "#" in out else []
-    res = []
+    res: list[tuple[int, int, str]] = []
     for w in ids:
         p = subprocess.run(["xprop", "-id", hex(w), "_NET_WM_PID", "WM_CLASS"], capture_output=True, text=True).stdout
         pid = next((int(line.split("=")[1]) for line in p.splitlines() if line.startswith("_NET_WM_PID")), 0)
@@ -40,7 +46,7 @@ def x_windows():
     return res
 
 
-def colour():
+def colour() -> str:
     """bt.colour(), or the reason there is no picture to read."""
     try:
         return bt.colour()
@@ -48,9 +54,9 @@ def colour():
         return str(e)
 
 
-def wait_for(expect, seconds=3.0):
+def wait_for(expect: str | None, seconds: float = 3.0) -> tuple[bool, str | None]:
     end = time.time() + seconds
-    seen = None
+    seen: str | None = None
     while time.time() < end:
         time.sleep(0.25)
         seen = colour()
@@ -59,7 +65,8 @@ def wait_for(expect, seconds=3.0):
     return False, seen
 
 
-def run(name, minutes, env, flags, wayland):
+def run(name: str, minutes: float, env: dict[str, str], flags: list[str],
+        wayland: bool) -> tuple[dict[str, Any], str]:
     actions = os.environ.get("ACTIONS", DEFAULT).split(",")
     unknown = set(actions) - set(ALL)
     if unknown:
@@ -69,16 +76,19 @@ def run(name, minutes, env, flags, wayland):
     errors0 = bt.gpu_errors()
     cdp = bt.start(env, flags)
     time.sleep(3)
-    brave, others = None, []
+    brave: int | None = None
+    others: list[int] = []
     if not wayland:
         pid = bt.main_pid()
         wins = x_windows()
         brave = next((w for w, p, _ in wins if p == pid), None)
         others = [w for w, p, c in wins if p != pid and "panel" not in c.lower() and "desktop" not in c.lower()]
-    log, tabs, cur = [], 1, "red"
+    log: list[tuple[int, str, str | None, str | None, bool]] = []
+    tabs = 1
+    cur: str | None = "red"
     end, n = time.time() + minutes * 60, 0
     random.seed(1)
-    result = {"name": name, "env": env, "flags": flags, "wayland": wayland, "frozen": False,
+    result: dict[str, Any] = {"name": name, "env": env, "flags": flags, "wayland": wayland, "frozen": False,
               "gpu_errors": None if errors0 is None else []}
     while time.time() < end:
         n += 1
@@ -87,7 +97,7 @@ def run(name, minutes, env, flags, wayland):
             act = "click"
         if act == "click":
             bt.click_at(0.5, 0.55)
-            cur = {"red": "blue", "blue": "red"}.get(cur, "red")
+            cur = {"red": "blue", "blue": "red"}.get(cur or "", "red")
         elif act == "newtab":
             bt.keys("Control_L", "t")
             time.sleep(1.5)
