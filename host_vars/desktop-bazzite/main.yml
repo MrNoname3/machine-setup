@@ -200,17 +200,9 @@ appimages:
       # Release candidates are published as pre-releases.
       allow_prereleases: false
 
-# Radeon RX 9070 XT (Navi 48 / RDNA4) tuning. Every number here was measured on
-# THIS card -- see roles/graphics/README.md for the method and the raw results.
-# Do not copy these to another machine: the stable undervolt is a property of the
-# individual chip.
-#
-# -100 mV is the knee of this chip's curve, not its limit. It held -160 mV in
-# testing and hung at -180 mV, but the core clock stops rising at about -100
-# (2591 MHz) and gains only 4 MHz more by -140 -- so everything below -100 buys
-# risk without performance.
-#
-# Reference point: stock (0 mV, 317 W) scores 367 fps in the benchmark used.
+# Radeon RX 9070 XT (Navi 48 / RDNA4) tuning, measured on this card
+# (tools/gpu-tune/rx9070xt.md): the stable undervolt is a property of the
+# individual chip, so these do not carry over to another machine.
 amdgpu_profiles:
   performance:
     voffset: -100

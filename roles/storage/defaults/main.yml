@@ -1,11 +1,6 @@
 ---
-# Encrypted data disks: LUKS2, auto-unlocked at boot with a root-only keyfile,
-# a passphrase slot as the manual fallback. The DESTRUCTIVE initial setup
-# (partition + luksFormat + mkfs) is a one-time manual bootstrap -- see
-# roles/storage/README.md. This role only wires up the persistent config
-# (keyfile permissions, crypttab, mountpoint, fstab).
-#
-# A host lists its disks in storage_disks (host_vars). Each item:
+# The encrypted data disks (README.md). A host lists its disks in
+# storage_disks (host_vars). Each item:
 #   name        crypttab / device-mapper name (/dev/mapper/<name>)
 #   device      the LUKS partition, found by its GPT label: "PARTLABEL=<name>-crypt"
 #   mountpoint  where the opened filesystem is mounted

@@ -1,39 +1,6 @@
 ---
-# keyring role: use KeePassXC as the SSH agent (and, later, the system keyring).
-#
-# Both hosts get the same USER-VISIBLE outcome — SSH keys served from KeePassXC,
-# aliases work, a locked database blocks SSH — via OS-appropriate mechanisms:
-#
-#   - Bazzite (Fedora-atomic / KDE): KeePassXC is a *flatpak*; it loads keys into
-#     the per-user systemd ssh-agent.socket (SSH_AUTH_SOCK pinned via a flatpak
-#     override so the sandbox always finds it).
-#   - Mint (Debian / Cinnamon): KeePassXC is a *native apt* package, and the
-#     SYSTEM'S OWN agent chain is used, untouched: pam_gnome_keyring exports
-#     SSH_AUTH_SOCK=/run/user/<uid>/keyring/ssh, which gnome-keyring 46 serves as
-#     a proxy in front of a REAL OpenSSH ssh-agent child. The only gap is that
-#     this child agent has no DISPLAY/askpass, so "Require user confirmation"
-#     keys fail ("agent refused operation"). One user-level systemd drop-in on
-#     gnome-keyring-daemon.service fixes that — no SSH_AUTH_SOCK overrides
-#     anywhere (KeePassXC and ssh both use the session default), so there is no
-#     race to lose. gnome-keyring stays fully intact (Secret Service included).
-#
-# Shared, OS-independent bits (idempotent, user-level unless noted):
-#   - ~/.ssh (0700) + ~/.ssh/control (0700, ssh ControlMaster sockets).
-#   - Symlink ~/.ssh/config -> {{ ssh_keys_dir }}/config, enforce 0600.
-#   - Generate a .pub for any private key still on disk (normally a no-op:
-#     post-phase-2 the keys live only in KeePassXC; the .pub files arrive via the
-#     OneDrive sync).
-#   - Reproduce keepassxc.ini (keepassxc_ini_settings) + the XDG autostart entry.
-#
-# NOT reproduced on purpose: the [KeeShare] block (per-install private key).
-# The ssh config *content* (IdentityFile -> .pub, ControlMaster/ControlPersist)
-# lives in the OneDrive-synced file; this role only links it and fixes perms.
-#
-# Manual one-time steps it CANNOT do (secret handling lives in the GUI):
-#   - Enable "SSH Agent integration" (if the seeded ini didn't take) and add each
-#     private key to an entry (attachment) with "Add to agent when unlocked" /
-#     "Remove when locked". If the same .kdbx is synced across machines, opening
-#     it on the second machine already carries these per-entry settings.
+# keyring role: KeePassXC as the SSH agent, on Bazzite and on Mint each its
+# own way. What it does and the manual steps: README.md.
 
 # The ssh config and keys arrive with the Synology Drive sync; until it has run,
 # the steps that use them are skipped with a notice.

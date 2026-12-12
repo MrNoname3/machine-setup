@@ -1,14 +1,6 @@
 ---
-# storage role: auto-unlock + automount for the encrypted data disks.
-#
-# This role does NOT partition or format a disk -- that is destructive and is
-# a one-time MANUAL bootstrap (see roles/storage/README.md). Here we only ensure
-# the persistent, idempotent config: the keyfile permissions, the crypttab
-# auto-unlock entry, the mountpoint, and the fstab automount line.
-#
-# The keyfiles are machine-local secrets and are NEVER stored in this repo; only
-# their paths are. Everything here needs root, so a run without it (the
-# desktop's day-to-day `-e ansible_become=false`) skips the role with a notice.
+# storage role: auto-unlock and mount of the encrypted data disks; the one-time
+# destructive setup is manual (README.md). Needs root: without it, skipped.
 
 - name: Check whether this run has root
   ansible.builtin.command: id -u

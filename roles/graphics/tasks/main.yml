@@ -1,22 +1,6 @@
 ---
-# graphics role: per-GPU fixes and tuning, split by OS family the same way the
-# brave role is:
-#
-#   Mint laptop     -- NVIDIA GT 520M (Fermi) + Intel HD 3000 Optimus: kill the
-#                      phantom VGA display.
-#   Mint, nouveau   -- nouveau rebuilt with the local patches (GT 520M
-#                      reclocking, Tesla push buffer reads, pre-Kepler copy
-#                      engine channel, moving a buffer in use), and its pstate.
-#   Mint desktop    -- the proprietary NVIDIA driver, where graphics_nvidia_branch
-#                      is set, and VA-API video decoding for Chromium browsers
-#                      on top of it (nvidia-vaapi.yml).
-#   Bazzite desktop -- Radeon RX 9070 XT (Navi 48 / RDNA4): undervolt and power
-#                      profiles. See README.md for how the numbers were measured.
-#
-# The Bazzite half needs root (it writes /usr/local/bin and /etc/systemd/system),
-# so it cannot run under the `-e ansible_become=false` invocation the other
-# Bazzite roles use:
-#   ./scripts/apply.sh desktop-bazzite --tags graphics -K
+# graphics role: per-GPU fixes and tuning, split by OS and card as README.md
+# describes. The Bazzite half needs root (-K), unlike the other Bazzite roles.
 
 # --- Mint laptop: phantom VGA output ---------------------------------------
 # An unrouted analog VGA connector floats and is wrongly reported "connected",

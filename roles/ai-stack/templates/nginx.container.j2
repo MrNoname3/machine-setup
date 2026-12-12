@@ -34,9 +34,7 @@ Volume={{ containers_dir }}/nginx/keys:/etc/nginx/keys:Z,ro
 Exec=nginx -c /etc/nginx/ai/nginx.conf -g "daemon off;"
 
 [Service]
-# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
-# stop from outside this service (host maintenance, a network reset) leaves
-# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+# always, not on-failure: see roles/containers/README.md.
 Restart=always
 RestartSec=10
 

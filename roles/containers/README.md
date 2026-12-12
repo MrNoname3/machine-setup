@@ -46,6 +46,10 @@ journalctl --user -u podman-image-tidy.service   # what the last runs removed
   (shared); on Mint (AppArmor, which does not confine rootless containers)
   the flag is a no-op, so keep it in commands and compose files meant for
   both.
+- A long-running Quadlet service here has `Restart=always`, not `on-failure`:
+  `on-failure` ignores a clean (status-0) exit, so a stop from outside the
+  service (host maintenance, a network reset) would leave it dead. An explicit
+  `systemctl --user stop` still wins over `Restart=`.
 
 ## Troubleshooting
 

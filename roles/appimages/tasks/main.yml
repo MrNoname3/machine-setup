@@ -1,24 +1,6 @@
 ---
-# appimages role: record the AppImage set Gear Lever manages, and — the part
-# that actually needs managing — each app's *update source*.
-#
-# Gear Lever stores an app's update config in gearlever.conf, in a section keyed
-# by the md5 of the AppImage's absolute path:
-#
-#   [app.<md5 of file_path>.update_manager]
-#   manager = StaticFileUpdater | GithubUpdater | ...
-#   <manager-specific keys>       # url= / repo=+repo_filename=+allow_prereleases=
-#
-# Writing those keys is equivalent to
-#   flatpak run it.mijorus.gearlever --set-update-source <file> --manager <m> k=v
-# except that this is idempotent per key, while the CLI always rewrites the
-# section (and so always reports a change). Without a `manager` key Gear Lever
-# falls back to the AppImage's embedded update info, and reports
-# "UpdatesNotAvailable" when there is none — see the README for how a Gear Lever
-# migration bug silently emptied these sections.
-#
-# All user-level (become: false): Gear Lever is a per-user flatpak and the
-# AppImages live in the user's home.
+# appimages role: the AppImage set Gear Lever manages and each app's update
+# source, written into gearlever.conf (README.md). All user-level.
 
 - name: Ensure the AppImages directory exists
   ansible.builtin.file:

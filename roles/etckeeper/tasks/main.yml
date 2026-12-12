@@ -1,12 +1,6 @@
 ---
-# etckeeper: put /etc under git version control. The package auto-installs apt
-# hooks (commit before/after every package operation) and a daily autocommit
-# timer, so config drift is captured without manual effort.
-#
-# SECURITY: the /etc/.git repository is LOCAL and root-only (mode 0700). It
-# captures secrets that live under /etc (shadow, the data-disk keyfiles, WireGuard
-# private keys). It is never pushed -- PUSH_REMOTE is left empty on purpose.
-# Do not point this at the (anonymous-readable) Gitea repo.
+# etckeeper role: /etc under a local, root-only git repository that is never
+# pushed (README.md).
 
 - name: Install etckeeper (and git as the VCS backend)
   ansible.builtin.apt:

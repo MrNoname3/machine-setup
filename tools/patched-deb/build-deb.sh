@@ -5,38 +5,11 @@
 # build-deb.sh --source <revision> <distribution> <source-package>[=<version>] <out-dir>
 #
 # Rebuilds a Debian or Ubuntu source package with patches/<source-package>-*.patch
-# applied and copies the named binary packages' .debs into <out-dir>. A patch
-# named <source-package>-<name>.<version>.patch replaces <source-package>-<name>.patch
-# when the upstream version starts with <version>. --keep-version builds with the
-# archive's version and changelog, for a source whose packages are installed
-# for more than one architecture: only the native ones are rebuilt, and the
-# others must keep matching their version. The version gets
-# "+patched.<hash>" appended, the hash covering the patches, so the same source
-# version with the same patches always builds the same version; --suffix
-# prints that "+patched.<hash>". --source builds an unsigned source package for
-# a PPA of <distribution> instead, from the archive's <version> when one is
-# named, versioned "+patched<revision>", with the patches in debian/patches
-# (or in the tree of a native package). The patches in use:
-#
-#   iwd                 iwd selects PSK-SHA256 on WPA2/WPA3 transition networks
-#                       even on hardware that cannot do management frame
-#                       protection, and such hardware never associates.
-#   intel-vaapi-driver  exporting a surface before anything rendered to it
-#                       fails, so Chromium's VA-API decoder falls back to
-#                       software.
-#   xwayland            a compositor offering only linux-dmabuf v3 without
-#                       wl_drm names no GPU, and glamor stays off; the boot
-#                       VGA device's render node is taken there.
-#   muffin              without the presentation-time protocol Chromium paces
-#                       its frames off a timer the frame callbacks re-phase,
-#                       and drops frames of 30 fps video.
-#   mesa                on GeForce 8 and later cards: VA surfaces a browser
-#                       can import, safe decoder setup and teardown, the VP2
-#                       engines working on two frames at once and keeping
-#                       each picture's motion vectors apart, MPEG-2 on the
-#                       VP2 decoder decoded as the standard says, nv50 and nvc0
-#                       clears of video surfaces, and Wayland EGL that finds the GPU
-#                       without wl_drm (built with --keep-version).
+# applied and copies the named binary packages' .debs into <out-dir>; the
+# options, the version suffix and the patches are in README.md. --source builds
+# an unsigned source package for a PPA of <distribution> instead, versioned
+# "+patched<revision>", with the patches in debian/patches (or in the tree of a
+# native package).
 #
 # Run as root, as in a throwaway container, it installs the build tools and
 # dependencies itself; run as a user, they must be installed already. Either
