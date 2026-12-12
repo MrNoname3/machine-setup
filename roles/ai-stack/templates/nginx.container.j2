@@ -1,0 +1,45 @@
+# Managed by Ansible (ai-stack role): the Quadlet unit of nginx, which
+# authenticates the stack and is its only service with a published port.
+# Edit roles/ai-stack/templates/nginx.container.j2 instead.
+
+[Unit]
+Description=nginx front door (authentication and routing for the AI stack)
+Wants=network-online.target
+After=network-online.target podman.socket ollama.service localai.service
+# An upstream that restarts comes back on a new container address, and nginx
+# resolves the name once at startup. PartOf makes the follow-up automatic.
+PartOf=ollama.service localai.service
+
+[Container]
+# The version is pinned in nginx.image, which pulls it.
+Image=nginx.image
+ContainerName=nginx
+# What ai-status lists. Without it a container started by hand looks the
+# same as one the playbook manages.
+Label=ai-stack.service=nginx
+
+Network=ai-network.network
+NetworkAlias=nginx.local
+# The stack's only published port. Everything behind it authenticates nobody,
+# so widening this without the TLS discussed in SECURITY.md sends the key in
+# the clear.
+PublishPort=127.0.0.1:4000:8080
+
+Volume={{ containers_dir }}/nginx/conf:/etc/nginx/ai:Z,ro
+Volume={{ containers_dir }}/nginx/js:/etc/nginx/js:Z,ro
+# One key per client, written by ai-key.
+Volume={{ containers_dir }}/nginx/keys:/etc/nginx/keys:Z,ro
+
+# Our nginx.conf, not the image's: load_module has to be in the main context.
+Exec=nginx -c /etc/nginx/ai/nginx.conf -g "daemon off;"
+
+[Service]
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

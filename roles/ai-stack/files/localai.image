@@ -1,0 +1,5 @@
+# Pins the localai image and pulls it before localai.container starts. Renovate
+# proposes a new version as a pull request, the single update path:
+# AutoUpdate=registry would move the service out from under the pin.
+[Image]
+Image=docker.io/localai/localai:v5.2.0-gpu-vulkan

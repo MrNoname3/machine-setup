@@ -1,0 +1,12 @@
+---
+# agents role: the coding agents' skills and global rules, and the file-tool
+# guard on the git credentials, for Claude Code, Codex and opencode. See
+# README.md.
+
+# Files the Claude Code file tools (Read, Grep, Glob) may not read: the git
+# credential store and the github skill's gh login. A Bash cat still can; see
+# README.md "Credential guard".
+agents_credential_files:
+  - "/home/{{ primary_user }}/.git-credentials"
+  - "/home/{{ primary_user }}/.config/git/credentials"
+  - "/home/{{ primary_user }}/.local/share/containers/storage/volumes/ai-stack-github-config/_data/hosts.yml"

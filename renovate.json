@@ -15,6 +15,17 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\n\\s+[\\w.+-]+: \"(?<currentValue>[^\"]+)\""
       ],
       "versioningTemplate": "deb"
+    },
+    {
+      "customType": "regex",
+      "description": "Tool versions in a Containerfile ARG, under a '# renovate: datasource=... depName=...' comment",
+      "managerFilePatterns": [
+        "/(^|/)Containerfile$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG \\w+=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.*)$"
     }
   ],
   "packageRules": [

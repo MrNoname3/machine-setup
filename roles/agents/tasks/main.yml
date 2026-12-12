@@ -1,0 +1,95 @@
+---
+- name: Install the agents' skills, rules and credential guard
+  become: false
+  vars:
+    home: "/home/{{ primary_user }}"
+    # The main checkout, so that a playbook run from a worktree links nothing
+    # into a directory that goes away with it.
+    skills_src: "{{ machine_setup_dir }}/roles/agents/files/skills"
+    skills: "{{ agents_skill_files.files | map(attribute='path') | map('dirname') | map('basename') | sort }}"
+  block:
+    # Every directory with a SKILL.md is a skill, so a new one needs no list.
+    - name: Find the skills
+      ansible.builtin.find:
+        paths: "{{ role_path }}/files/skills"
+        patterns: SKILL.md
+        recurse: true
+        depth: 2
+      delegate_to: localhost
+      register: agents_skill_files
+
+    - name: Create the skill and command directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ home }}/.claude/skills"
+        - "{{ home }}/.agents/skills"
+        - "{{ home }}/.local/bin"
+
+    # Claude Code reads ~/.claude/skills, Codex ~/.agents/skills, opencode
+    # both. Links, so an edit in the checkout reaches the agents at once.
+    - name: Link the skills where the agents look for them
+      ansible.builtin.file:
+        src: "{{ skills_src }}/{{ item.1 }}"
+        dest: "{{ item.0 }}/{{ item.1 }}"
+        state: link
+        force: true
+      loop: "{{ [home ~ '/.claude/skills', home ~ '/.agents/skills'] | product(skills) | list }}"
+      loop_control:
+        label: "{{ item.0 }}/{{ item.1 }}"
+
+    - name: Link the skills' commands into ~/.local/bin
+      ansible.builtin.file:
+        src: "{{ skills_src }}/{{ item }}"
+        dest: "{{ home }}/.local/bin/{{ item | basename }}"
+        state: link
+        force: true
+      loop: "{{ agents_skill_commands }}"
+
+    - name: Remove the block of rules the install script wrote
+      ansible.builtin.blockinfile:
+        path: "{{ item }}"
+        marker: "{mark}"
+        marker_begin: "{{ agents_old_rules_markers.begin }}"
+        marker_end: "{{ agents_old_rules_markers.end }}"
+        state: absent
+      loop: "{{ agents_rules_files }}"
+      failed_when: false # no file yet is fine
+
+    # The rules are about the machine, not one repository, so they go into
+    # each agent's global instructions, at the top; the rest of each file is
+    # the user's.
+    - name: Write the rules into the agents' global instructions
+      ansible.builtin.blockinfile:
+        path: "{{ item }}"
+        create: true
+        mode: "0644"
+        insertbefore: BOF
+        marker: "<!-- {mark} machine-setup agent rules (agents role) -->"
+        block: "{{ lookup('ansible.builtin.template', 'rules.md.j2') | trim }}"
+      loop: "{{ agents_rules_files }}"
+
+    - name: Read Claude Code's settings
+      ansible.builtin.slurp:
+        src: "{{ home }}/.claude/settings.json"
+      register: agents_claude_settings_file
+      failed_when: false
+
+    # A rule for a file that does not exist yet is in place before a
+    # credential lands there.
+    - name: Keep Claude Code's file tools out of the credentials
+      vars:
+        settings: >-
+          {{ (agents_claude_settings_file.content | b64decode | from_json)
+             if agents_claude_settings_file.content is defined else {} }}
+        deny: "{{ settings.permissions.deny | default([]) }}"
+        wanted: "{{ agents_credential_files | map('regex_replace', '^/', 'Read(//') | map('regex_replace', '$', ')') | list }}"
+        merged: >-
+          {{ settings | combine({'permissions': {'deny': deny | union(wanted)}}, recursive=True) }}
+      ansible.builtin.copy:
+        dest: "{{ home }}/.claude/settings.json"
+        content: "{{ merged | to_nice_json(indent=2, sort_keys=False) }}\n"
+        mode: "0644"
+      when: wanted | difference(deny) | length > 0

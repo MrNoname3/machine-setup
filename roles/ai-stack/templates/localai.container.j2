@@ -1,0 +1,55 @@
+# Managed by Ansible (ai-stack role): the Quadlet unit of LocalAI, which serves
+# speech-to-text, text-to-speech and image generation.
+# Edit roles/ai-stack/templates/localai.container.j2 instead.
+
+[Unit]
+Description=LocalAI speech and image server (STT, TTS, image generation)
+Wants=network-online.target
+After=network-online.target podman.socket
+
+[Container]
+# The version is pinned in localai.image, which pulls it.
+#
+# The image writes its acceleration into /run/localai/capability, and that
+# string decides which variant of every backend gets pulled at runtime. With
+# "-gpu-vulkan" the whisper backend arrives as a Vulkan build. See README
+# "GPU backend".
+Image=localai.image
+ContainerName=localai
+# What ai-status lists. Without it a container started by hand looks the
+# same as one the playbook manages.
+Label=ai-stack.service=localai
+EnvironmentFile={{ containers_dir }}/localai/localai.env
+
+# Joins the shared inter-container network so other services on this host can
+# reach the API at localai.local:8080.
+Network=ai-network.network
+NetworkAlias=localai.local
+# No published port: the API has no authentication of its own, so it is
+# reachable over AI-network only and the nginx gateway is what clients talk
+# to. See SECURITY.md.
+
+# These four paths are fixed inside the container; LocalAI does not look
+# elsewhere. /backends holds engines extracted from the OCI images it pulls at
+# runtime, so it has to outlive the container or every restart re-downloads.
+Volume={{ containers_dir }}/localai/models:/models:Z
+Volume={{ containers_dir }}/localai/backends:/backends:Z
+Volume={{ containers_dir }}/localai/configuration:/configuration:Z
+Volume={{ containers_dir }}/localai/data:/data:Z
+
+# GPU access for the Vulkan backend. Only /dev/dri is needed — unlike ROCm,
+# which also wants /dev/kfd. The device needs no SELinux exemption; the :Z on
+# each volume above is what makes the mounts readable.
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+
+[Service]
+# always, not on-failure: on-failure ignores a clean (status-0) exit, so a
+# stop from outside this service (host maintenance, a network reset) leaves
+# it dead. An explicit `systemctl --user stop` still wins over Restart=.
+Restart=always
+RestartSec=10
+
+[Install]
+# With lingering enabled, default.target is reached at boot -> starts on boot.
+WantedBy=default.target

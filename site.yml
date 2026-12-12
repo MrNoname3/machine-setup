@@ -293,6 +293,12 @@
     - role: ci-runner
       when: "'ci-runner' in (roles_enabled | default([]))"
       tags: ci-runner
+    - role: ai-stack
+      when: "'ai-stack' in (roles_enabled | default([]))"
+      tags: ai-stack
+    - role: agents
+      when: "'agents' in (roles_enabled | default([]))"
+      tags: agents
     - role: zram
       when: "'zram' in (roles_enabled | default([]))"
       tags: zram

@@ -1,0 +1,7 @@
+# The network the stack's services find each other on, by alias
+# (ollama.local, localai.local). Other containers on this host may join it.
+[Network]
+NetworkName=AI-network
+# A private range clear of podman's default 10.88.0.0/16. A network of this
+# name that already exists is kept as it is, whatever its subnet.
+Subnet=10.89.21.0/24

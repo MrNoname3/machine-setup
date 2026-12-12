@@ -40,7 +40,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | `scripts/` | `apply.sh`, `check.sh` and their helpers; `awake-lock.sh`, `notify.sh`, `outside-net.sh`, `luks-header-backup.sh`; each says what it does in its header |
 | `bootstrap.sh` | the one-liner that prepares a fresh machine (header) |
 | `tools/` | standalone tooling, not part of the playbook, see below |
-| `containers/` | the services' state (a runner's registration), untracked; a local repository of its own ([containers-dir](roles/containers-dir/README.md)) |
+| `containers/` | the services' state (a runner's registration, the AI models), untracked; a local repository of its own ([containers-dir](roles/containers-dir/README.md)) |
 | `work/` | scratch space, contents untracked |
 
 **Roles**, by concern:
@@ -50,7 +50,8 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 - disks and memory: `storage` (data disks), `system-disk`, `disk-health`, `zram`, `journal`
 - drivers and firmware: `graphics`, `patched-debs`, `iwlwifi-akm-patch`
 - system upkeep: `system-updates`, `system-services`, `connectivity-check`, `hostname`, `containers`, `applied` (records the applied commit), `etckeeper` (last)
-- services: `ci-runner` (a Gitea Actions runner), `containers-dir` (their state directory)
+- services: `ci-runner` (a Gitea Actions runner), `ai-stack` (local AI models behind a gateway), `containers-dir` (their state directory)
+- coding agents: `agents` (skills, global rules, credential guard)
 
 **Tools**:
 

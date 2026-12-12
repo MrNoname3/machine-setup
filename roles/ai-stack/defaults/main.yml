@@ -1,0 +1,17 @@
+---
+# ai-stack role: ollama, LocalAI and the nginx gateway in front of them, as
+# rootless Podman Quadlet services of the primary user, and opencode's config
+# for the local models. See README.md.
+
+# present: install and run them. absent: stop them and remove their units and
+# commands, keeping their state in containers/. purged: also delete that state
+# (the models, the backends and the client keys).
+ai_stack_state: present
+
+# ollama's per-machine tuning, README "Per-machine tuning": models resident at
+# once, requests per model at once, how long a load may take, and the fallback
+# context length ("" leaves ollama's own).
+ai_stack_ollama_max_loaded_models: 2
+ai_stack_ollama_num_parallel: 1
+ai_stack_ollama_load_timeout: 15m
+ai_stack_ollama_context_length: ""

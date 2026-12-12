@@ -1,0 +1,11 @@
+---
+# ollama and localai restart nginx with them (its PartOf=), so a changed unit
+# of any of the three restarts the stack as one.
+- name: Restart the AI stack
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.service"
+    scope: user
+    state: restarted
+    daemon_reload: true
+  loop: [ollama, localai, nginx]
+  become: false
