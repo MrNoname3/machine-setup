@@ -6,6 +6,14 @@
 # host_vars/<host>/local.yml if it ever differs.
 primary_user: "{{ lookup('env', 'USER') }}"
 
+# The main checkout, also when the playbook runs from a worktree, and its
+# untracked containers/ directory, which holds the services' state (role
+# containers-dir): the units the playbook installs point there.
+machine_setup_dir: >-
+  {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote)
+     ~ ' rev-parse --path-format=absolute --git-common-dir') | dirname }}
+containers_dir: "{{ machine_setup_dir }}/containers"
+
 # Directory holding the IoT/device SSH keys + config (OneDrive-synced, same path
 # on both hosts). Used by the keyring role.
 ssh_keys_dir: "/home/{{ primary_user }}/SynologyDrive/OneDrive/IOT/SSH"

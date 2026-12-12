@@ -290,6 +290,9 @@
     - role: containers
       when: "'containers' in (roles_enabled | default([]))"
       tags: containers
+    - role: ci-runner
+      when: "'ci-runner' in (roles_enabled | default([]))"
+      tags: ci-runner
     - role: zram
       when: "'zram' in (roles_enabled | default([]))"
       tags: zram

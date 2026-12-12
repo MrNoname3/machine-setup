@@ -31,6 +31,26 @@
       "prBodyNotes": [
         "After merging: run `tools/patched-deb/ppa.sh source work/ppa/upload` and `tools/patched-deb/ppa.sh upload work/ppa/upload` on the desktop (the upload asks for the signing key's passphrase). The **PPA sources** check shows whether the patches still apply to the new version."
       ]
+    },
+    {
+      "description": "The CI job image's base images update together on the first of the month: each update rebuilds the image",
+      "matchFileNames": [
+        "tools/ci-job-image/Containerfile"
+      ],
+      "groupName": "CI job image",
+      "schedule": [
+        "* * 1 * *"
+      ]
+    },
+    {
+      "description": "The CI job image's node stays on the major line GitHub runs JavaScript actions with (their runs.using); raise it when GitHub moves on",
+      "matchFileNames": [
+        "tools/ci-job-image/Containerfile"
+      ],
+      "matchDepNames": [
+        "docker.io/library/node"
+      ],
+      "allowedVersions": "<25"
     }
   ]
 }

@@ -1,0 +1,35 @@
+---
+# ci-runner role: a Gitea Actions runner as a rootless Podman Quadlet service
+# of the primary user. See README.md.
+
+# present: install and run it. absent: stop it and remove its units, keeping
+# its registration and cache. purged: also delete those (then delete the runner
+# in Gitea's runner list too).
+ci_runner_state: present
+
+# Its state: config.yaml, runner.env, data/.runner (the registration).
+ci_runner_dir: "{{ containers_dir }}/gitea-runner"
+
+# The forge the runner serves: the scheme and host of the git origin, which the
+# pre_tasks keep in local.yml. Set it in local.yml where the origin is another.
+ci_runner_gitea_url: >-
+  {{ git_origin_url | default('') | regex_replace('^(https?://[^/]+).*$', '\1')
+     if (git_origin_url | default('')) is match('https?://') else '' }}
+
+# The name it registers with, shown in Gitea's runner list.
+ci_runner_name: "{{ inventory_hostname }}"
+
+# Needed only to register, while data/.runner is missing: from Gitea's Site
+# Administration → Actions → Runners → Create new Runner. Left empty, the run
+# asks for it.
+ci_runner_registration_token: ""
+
+# The image the ubuntu-latest label runs: tools/ci-job-image, which the GitHub
+# mirror builds and pushes. To go back, point it at a :26.04-<run number> tag.
+ci_runner_job_image: ghcr.io/mrnoname3/act-ubuntu:26.04
+
+# Per-machine limits, sized from measured jobs (README.md): jobs at once, and
+# each job container's memory and CPU caps ("" = no cap).
+ci_runner_capacity: 1
+ci_runner_job_memory: 2g
+ci_runner_job_cpus: "1.5"

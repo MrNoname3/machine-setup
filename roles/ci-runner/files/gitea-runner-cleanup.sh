@@ -13,7 +13,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/cleanup.sh [--dry-run] [-h|--help]
+Usage: gitea-runner-cleanup [--dry-run] [-h|--help]
 
 Remove the containers and volumes of jobs that were cut off (a shutdown, a
 crash), and the untagged copies of every job image that carries the

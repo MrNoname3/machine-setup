@@ -11,7 +11,8 @@
 # shell templates, and the secret scan. The repository is public, so the scan
 # also fails on machine identifiers; the values that only look like one are
 # in .secret-allow, and private patterns (own domains, real MACs, ...) in the
-# untracked .secret-patterns.local.
+# untracked .secret-patterns.local. This repository's own steps render the CI
+# runner's config with and without limits, and run the iwlwifi-akm-patch tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/gate.sh
@@ -22,6 +23,21 @@ gate_ansible
 gate_python
 gate_shellcheck
 gate_secret_scan
+
+# The runner's limits may render to nothing; the config has to stay YAML either way.
+step "ci-runner config renders to YAML"
+"$VENV/bin/python" -I - roles/ci-runner/templates/config.yaml.j2 <<'PY'
+import sys
+import jinja2
+import yaml
+src = open(sys.argv[1]).read()
+for memory, cpus in (("4g", "3"), ("", "")):
+    out = jinja2.Template(src).render(
+        ci_runner_capacity=2, ci_runner_job_image="ghcr.io/owner/act-ubuntu:26.04",
+        ci_runner_job_memory=memory, ci_runner_job_cpus=cpus)
+    print("options:", repr(yaml.safe_load(out)["container"]["options"]))
+PY
+echo "OK"
 
 step "iwlwifi-akm-patch tests"
 python3 -I -m unittest discover -s tools/iwlwifi-akm-patch -p 'test_*.py'

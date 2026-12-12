@@ -40,6 +40,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | `scripts/` | `apply.sh`, `check.sh` and their helpers; `awake-lock.sh`, `notify.sh`, `outside-net.sh`, `luks-header-backup.sh`; each says what it does in its header |
 | `bootstrap.sh` | the one-liner that prepares a fresh machine (header) |
 | `tools/` | standalone tooling, not part of the playbook, see below |
+| `containers/` | the services' state (a runner's registration), untracked; a local repository of its own ([containers-dir](roles/containers-dir/README.md)) |
 | `work/` | scratch space, contents untracked |
 
 **Roles**, by concern:
@@ -49,6 +50,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 - disks and memory: `storage` (data disks), `system-disk`, `disk-health`, `zram`, `journal`
 - drivers and firmware: `graphics`, `patched-debs`, `iwlwifi-akm-patch`
 - system upkeep: `system-updates`, `system-services`, `connectivity-check`, `hostname`, `containers`, `applied` (records the applied commit), `etckeeper` (last)
+- services: `ci-runner` (a Gitea Actions runner), `containers-dir` (their state directory)
 
 **Tools**:
 
@@ -67,6 +69,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | [browser-test](tools/browser-test/) | video decoding and freezes in Brave |
 | [resource-top](tools/resource-top/) | memory and CPU use per program |
 | [gtasa-intro](tools/gtasa-intro/) | GTA San Andreas's intro videos under Proton |
+| [ci-job-image](tools/ci-job-image/) | the image the CI runners' `ubuntu-latest` jobs run |
 
 ## Where to change what
 
@@ -76,7 +79,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | a host's packages, apps, settings | `host_vars/<host>/main.yml` (the role's `defaults/main.yml` lists the variables) |
 | a machine identifier (SSH port, gateway MAC, forge URL) | `host_vars/<host>/local.yml`, never a tracked file |
 | a new host | `inventory.ini`, `host_vars/<host>/main.yml`, a section in [docs/install.md](docs/install.md) |
-| a dependency version | Renovate's pull request; pins in `requirements*.txt`, `requirements.yml`, `.python-version` |
+| a dependency version | Renovate's pull request; pins in `requirements*.txt`, `requirements.yml`, `.python-version`, a role's Quadlet `.image` |
 
 ## Usage
 

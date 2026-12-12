@@ -1,0 +1,256 @@
+---
+- name: Check the runner's state setting
+  ansible.builtin.assert:
+    that: ci_runner_state in ['present', 'absent', 'purged']
+    fail_msg: "ci_runner_state is present, absent or purged, not '{{ ci_runner_state }}'."
+    quiet: true
+
+- name: Install and run the runner
+  when: ci_runner_state == 'present'
+  become: false
+  vars:
+    home: "/home/{{ primary_user }}"
+    quadlet_dir: "{{ home }}/.config/containers/systemd"
+  block:
+    - name: Check the runner's settings
+      ansible.builtin.assert:
+        that:
+          - ci_runner_gitea_url is match('https?://[^/]+$')
+          - ci_runner_capacity | int >= 1
+          # An image reference, no scheme: it goes after docker:// in config.yaml.
+          - ci_runner_job_image is match('[A-Za-z0-9._/@:-]+$')
+        fail_msg: >-
+          Set ci_runner_gitea_url (the forge's https://host, in
+          host_vars/{{ inventory_hostname }}/local.yml when the git origin is not
+          on it), a ci_runner_capacity of 1 or more, and an image reference as
+          ci_runner_job_image.
+        quiet: true
+
+    - name: Prepare containers/
+      ansible.builtin.import_role:
+        name: containers-dir
+
+    - name: Create the runner's data directory
+      ansible.builtin.file:
+        path: "{{ ci_runner_dir }}/data"
+        state: directory
+        # The runner writes .runner world-readable; the directory keeps others out.
+        mode: "0700"
+
+    - name: Look for the runner's registration
+      ansible.builtin.stat:
+        path: "{{ ci_runner_dir }}/data/.runner"
+      register: ci_runner_registration
+
+    - name: Ask for a registration token
+      ansible.builtin.pause:
+        prompt: >-
+          The runner is not registered yet. Paste a registration token from Gitea
+          (Site Administration → Actions → Runners → Create new Runner)
+        echo: false
+      register: ci_runner_token_answer
+      when:
+        - not ci_runner_registration.stat.exists
+        - ci_runner_registration_token | length == 0
+        - not ansible_check_mode
+
+    - name: Keep the registration token
+      ansible.builtin.set_fact:
+        ci_runner_registration_token: "{{ ci_runner_token_answer.user_input | trim }}"
+      no_log: true
+      when: ci_runner_token_answer is not skipped
+
+    - name: Require a registration token to register
+      ansible.builtin.assert:
+        that: ci_runner_registration.stat.exists or ci_runner_registration_token | length > 0
+        fail_msg: The runner needs a registration token to register (ci_runner_registration_token).
+        quiet: true
+      when: not ansible_check_mode
+
+    # The token is written only while the runner is unregistered: the runner
+    # reads it from here at its first start.
+    - name: Write the runner's environment
+      ansible.builtin.template:
+        src: runner.env.j2
+        dest: "{{ ci_runner_dir }}/runner.env"
+        mode: "0600"
+      vars:
+        ci_runner_env_token: >-
+          {{ '' if ci_runner_registration.stat.exists else ci_runner_registration_token }}
+      no_log: true
+      notify: Restart the runner
+
+    - name: Write the runner's configuration
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: "{{ ci_runner_dir }}/config.yaml"
+        mode: "0644"
+      notify: Restart the runner
+
+    - name: Create ~/.local/bin and the Quadlet directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ home }}/.local/bin"
+        - "{{ quadlet_dir }}"
+
+    - name: Install the runner's helpers
+      ansible.builtin.copy:
+        src: "{{ item }}.sh"
+        dest: "{{ home }}/.local/bin/{{ item }}"
+        mode: "0755"
+      loop:
+        - gitea-runner-cleanup
+        - gitea-runner-wait
+
+    - name: Install the runner's image and network units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ quadlet_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - gitea-runner.image
+        - gitea-runner.network
+      notify: Restart the runner
+
+    - name: Install the runner's container unit
+      ansible.builtin.template:
+        src: gitea-runner.container.j2
+        dest: "{{ quadlet_dir }}/gitea-runner.container"
+        mode: "0644"
+      notify: Restart the runner
+
+    # Lingering starts the user's services at boot, without a login.
+    - name: Enable lingering for the primary user
+      ansible.builtin.command: loginctl enable-linger {{ primary_user | quote }}
+      args:
+        creates: /var/lib/systemd/linger/{{ primary_user }}
+
+    # The runner starts the job containers through it.
+    - name: Enable the rootless Podman socket
+      ansible.builtin.systemd_service:
+        name: podman.socket
+        scope: user
+        enabled: true
+        state: started
+
+    # Rootless Podman ignores --cpus without the cpu controller, so the cap
+    # would look set and do nothing.
+    - name: Read the cgroup controllers delegated to the user
+      ansible.builtin.slurp:
+        src: /sys/fs/cgroup/user.slice/user-{{ primary_user_uid }}.slice/cgroup.controllers
+      register: ci_runner_controllers
+      failed_when: false
+      when: ci_runner_job_cpus | string | length > 0
+
+    - name: Warn that the CPU cap has no effect
+      ansible.builtin.debug:
+        msg: >-
+          ci_runner_job_cpus is set, but the cgroup v2 cpu controller is not
+          delegated to {{ primary_user }}, so jobs run without a CPU cap. See
+          roles/ci-runner/README.md, "Rootless caveat".
+      when:
+        - ci_runner_controllers.content is defined
+        - "'cpu' not in (ci_runner_controllers.content | b64decode).split()"
+
+    # A check run installs no unit, so the service it would start is unknown.
+    - name: Start the runner
+      ansible.builtin.systemd_service:
+        name: gitea-runner.service
+        scope: user
+        state: started
+        daemon_reload: true
+      ignore_errors: "{{ ansible_check_mode }}"
+
+    - name: Apply a changed configuration now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check that the runner stays up
+      ansible.builtin.systemd_service:
+        name: gitea-runner.service
+        scope: user
+      register: ci_runner_active
+      until: ci_runner_active.status.ActiveState == 'active'
+      retries: 6
+      delay: 5
+      when: not ansible_check_mode
+
+    - name: Wait for the runner to register
+      ansible.builtin.stat:
+        path: "{{ ci_runner_dir }}/data/.runner"
+      register: ci_runner_registered
+      until: ci_runner_registered.stat.exists
+      retries: 12
+      delay: 5
+      when: not ansible_check_mode
+
+    # Registered, the token has done its work: it leaves runner.env.
+    - name: Drop the used registration token
+      ansible.builtin.template:
+        src: runner.env.j2
+        dest: "{{ ci_runner_dir }}/runner.env"
+        mode: "0600"
+      vars:
+        ci_runner_env_token: ""
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Record the deployed state
+      ansible.builtin.import_role:
+        name: containers-dir
+        tasks_from: commit
+
+- name: Remove the runner
+  when: ci_runner_state in ['absent', 'purged']
+  become: false
+  vars:
+    home: "/home/{{ primary_user }}"
+    quadlet_dir: "{{ home }}/.config/containers/systemd"
+  block:
+    - name: Stop the runner and its network
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
+        state: stopped
+      loop:
+        - gitea-runner.service
+        - gitea-runner-network.service
+      failed_when: false # never installed is fine
+
+    - name: Remove the runner's units and helpers
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ quadlet_dir }}/gitea-runner.container"
+        - "{{ quadlet_dir }}/gitea-runner.image"
+        - "{{ quadlet_dir }}/gitea-runner.network"
+        - "{{ home }}/.local/bin/gitea-runner-cleanup"
+        - "{{ home }}/.local/bin/gitea-runner-wait"
+
+    - name: Reload the user's units
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+
+    - name: Remove the runner's network
+      ansible.builtin.command: podman network rm --force gitea-runner
+      register: ci_runner_network_rm
+      changed_when: ci_runner_network_rm.rc == 0
+      failed_when: false # already gone
+
+    - name: Delete the registration and the actions cache
+      when: ci_runner_state == 'purged'
+      block:
+        - name: Delete the registration
+          ansible.builtin.file:
+            path: "{{ ci_runner_dir }}/data/.runner"
+            state: absent
+
+        - name: Delete the actions cache volume
+          ansible.builtin.command: podman volume rm --force gitea-runner-cache
+          register: ci_runner_cache_rm
+          changed_when: ci_runner_cache_rm.rc == 0
+          failed_when: false # already gone
