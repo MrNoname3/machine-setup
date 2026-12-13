@@ -30,9 +30,11 @@ a log filter or a stand-in answer. Apply from a committed tree.
 Reuse the SSH master connection: never `-o ControlMaster=no` or a ControlPath
 of your own, as each new connection has KeePassXC ask the user. Over SSH use
 `pkill -x NAME`, never `-f`: the pattern matches the remote shell's own
-command line. Run root steps yourself, in one sudo call through the user's
-password dialog, and before it say how many dialogs come and for which host;
-leave the user only what needs a secret typed or a person at the machine.
+command line. An interrupted `ssh HOST '…'` goes on running there: check
+with `pgrep -x NAME` before starting it again. Run root steps yourself, in one
+sudo call through the user's password dialog, and before it say how many
+dialogs come and for which host; leave the user only what needs a secret typed
+or a person at the machine.
 
 ## Long runs stay visible
 

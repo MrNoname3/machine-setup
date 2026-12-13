@@ -5,6 +5,10 @@
 
 VENV=.venv
 
+# Ansible and Python refuse a locale the system lacks, as in a sandbox that
+# inherits the host's LANG; C.UTF-8 is always there.
+if [[ -n "$(locale 2>&1 >/dev/null)" ]]; then export LC_ALL=C.UTF-8; fi
+
 step() { printf '\n=== %s ===\n' "$1"; }
 
 # The repo-local toolchain (scripts/ensure-venv.sh), and the versions it runs.
@@ -156,7 +160,7 @@ text = open("AGENTS.md", encoding="utf-8").read()
 head, sep, _ = text.partition("\n<!-- Managed by repo-template above this line;")
 if not sep:
     sys.exit("FAIL: AGENTS.md has no line closing the template's shared rules")
-if hashlib.sha256(head.strip().encode()).hexdigest() != "351eed3f1cba18e052f19489f1535ab4981540658a5af43df1d5dcecb49f3ce7":
+if hashlib.sha256(head.strip().encode()).hexdigest() != "24a112d1f8d646da8e9e7cde54ba223d20e2a2ee104164f434d4567261dc89d4":
     sys.exit("FAIL: AGENTS.md's shared rules differ from repo-template's: change them there")
 print("OK")
 PY
