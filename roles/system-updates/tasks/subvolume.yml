@@ -1,0 +1,35 @@
+---
+# Moves one directory into a top-level subvolume mounted in its place, so
+# btrfs-mode snapshots of @ leave it out and a restored @ still mounts it.
+# The copy shares the extents (reflink) and goes in under a temporary name,
+# so an interrupted run leaves the directory as it was.
+
+- name: Move into its own subvolume {{ system_updates_subvol.path }}
+  ansible.builtin.shell: |
+    set -eu
+    dir={{ system_updates_subvol.path | quote }}
+    sub={{ system_updates_subvol.subvolume | quote }}
+    if findmnt -n "${dir}" >/dev/null; then echo present; exit 0; fi
+    top=$(mktemp -d)
+    mount -o subvolid=5 UUID={{ system_updates_root_uuid.stdout }} "${top}"
+    trap 'umount "${top}"; rmdir "${top}"' EXIT
+    if [ ! -d "${top}/${sub}" ]; then
+      [ -d "${top}/${sub}.new" ] && btrfs -q subvolume delete "${top}/${sub}.new"
+      btrfs -q subvolume create "${top}/${sub}.new"
+      mkdir -p "${dir}"
+      cp -a --reflink=always "${dir}/." "${top}/${sub}.new/"
+      chmod --reference="${dir}" "${top}/${sub}.new"
+      mv "${top}/${sub}.new" "${top}/${sub}"
+    fi
+    find "${dir}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    echo moved
+  register: system_updates_subvol_move
+  changed_when: system_updates_subvol_move.stdout | default('') == "moved"
+
+- name: Mount its subvolume at {{ system_updates_subvol.path }}
+  ansible.posix.mount:
+    path: "{{ system_updates_subvol.path }}"
+    src: UUID={{ system_updates_root_uuid.stdout }}
+    fstype: btrfs
+    opts: subvol={{ system_updates_subvol.subvolume }}
+    state: mounted

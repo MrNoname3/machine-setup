@@ -1,7 +1,8 @@
 ---
 # system-updates role (Linux Mint): Update Manager's automatic upgrades and
 # removals, with a Timeshift snapshot of the system before every upgrade that
-# has something to install, and a daily one. A failed snapshot stops the
+# has something to install, and a daily one: btrfs snapshots of @ on a btrfs
+# root, rsync copies otherwise. A failed snapshot stops the
 # upgrade, and a failed snapshot or upgrade becomes a desktop notification
 # through the disk-health role's notifier. On Bazzite the image's uupd updates
 # the system, and the role only widens its retries (uupd.yml). It needs root,
@@ -49,6 +50,25 @@
       changed_when: false
       check_mode: false
 
+    # Timeshift's btrfs mode snapshots the subvolume @ that holds /.
+    - name: Read whether the root is btrfs in @
+      ansible.builtin.command: findmnt -n -o FSTYPE,FSROOT /
+      register: system_updates_root_fs
+      changed_when: false
+      check_mode: false
+
+    - name: Choose Timeshift's mode
+      ansible.builtin.set_fact:
+        system_updates_btrfs_mode: "{{ (system_updates_root_fs.stdout.split() == ['btrfs', '/@']) | string | lower }}"
+
+    - name: Move directories out of the snapshots into their own subvolumes
+      ansible.builtin.include_tasks: subvolume.yml
+      loop: "{{ system_updates_snapshot_subvolumes }}"
+      loop_control:
+        loop_var: system_updates_subvol
+        label: "{{ system_updates_subvol.path }}"
+      when: system_updates_btrfs_mode == 'true'
+
     - name: Read Timeshift's configuration
       ansible.builtin.slurp:
         src: "{{ item }}"
@@ -61,6 +81,18 @@
             - /etc/timeshift/default.json
           skip: true
 
+    # Snapshots of the other mode are no longer listed, and would stay on
+    # the disk for good.
+    - name: Delete the snapshots of the mode being left
+      ansible.builtin.command: timeshift --delete-all --scripted
+      register: system_updates_timeshift_delete
+      changed_when: true
+      failed_when: system_updates_timeshift_delete.rc not in [0, 1]
+      when:
+        - system_updates_timeshift_conf.results | length > 0
+        - (system_updates_timeshift_conf.results[0].content | b64decode | from_json).btrfs_mode | default('false')
+          != system_updates_btrfs_mode
+
     # Timeshift rewrites its file itself (snapshot counts, its own layout, an
     # exclude per home), so only the settings below are compared and merged in,
     # and the excludes are added to its own. Its values are strings.
@@ -71,7 +103,10 @@
         system_updates_timeshift_wanted:
           backup_device_uuid: "{{ system_updates_root_uuid.stdout }}"
           do_first_run: "false"
-          btrfs_mode: "false"
+          btrfs_mode: "{{ system_updates_btrfs_mode }}"
+          # Quotas would slow every snapshot deletion and the monthly balance.
+          btrfs_use_qgroup: "false"
+          include_btrfs_home_for_backup: "false"
           schedule_monthly: "false"
           schedule_weekly: "false"
           schedule_daily: "true"

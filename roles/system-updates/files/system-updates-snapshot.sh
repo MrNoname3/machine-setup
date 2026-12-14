@@ -43,18 +43,18 @@ until systemd-inhibit --what=shutdown --mode=block --who="Update Manager" \
   sleep 300
 done
 
-# Timeshift never deletes an on-demand snapshot itself. Snapshot names are
-# their timestamps, so the glob lists them oldest first. The new snapshot is
-# taken, so a failed deletion does not hold the upgrade back.
-grep -l "\"comments\" : \"${comment}\"" /timeshift/snapshots/*/info.json 2>/dev/null \
-  | sed 's|^/timeshift/snapshots/||; s|/info.json$||' \
+# Timeshift never deletes an on-demand snapshot itself. Its list shows them
+# oldest first, in either mode; the snapshots themselves may sit outside /.
+# The new snapshot is taken, so a failed deletion does not hold the upgrade back.
+timeshift --list --scripted \
+  | awk -v c="${comment}" 'index($0, c) && $2 == ">" {print $3}' \
   | head -n "-${keep}" \
   | while read -r name; do
       timeshift --delete --scripted --snapshot "${name}" && continue
       rc=$?
       # Timeshift can crash (SIGSEGV) in its teardown after a finished
-      # deletion, so the snapshot's directory tells whether it is gone.
-      if [ -d "/timeshift/snapshots/${name}" ]; then
+      # deletion, so the list tells whether the snapshot is gone.
+      if timeshift --list --scripted | awk -v n="${name}" '$3 == n {f=1} END {exit !f}'; then
         echo "deleting snapshot ${name} failed (exit ${rc})" >&2
       else
         echo "deleted snapshot ${name} (timeshift exited ${rc} afterwards)"

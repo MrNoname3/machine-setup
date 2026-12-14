@@ -1,7 +1,7 @@
 ---
-# Timeshift's daily snapshots of the system (rsync mode, on the root
-# filesystem; home directories are left out by Timeshift itself): how many
-# are kept.
+# Timeshift's daily snapshots of the system, on the root filesystem (btrfs
+# mode on a btrfs root in @, rsync mode otherwise; home directories are left
+# out): how many are kept.
 system_updates_daily_snapshots: 3
 
 # Snapshots taken right before an automatic upgrade that had something to
@@ -14,6 +14,11 @@ system_updates_upgrade_snapshots: 2
 system_updates_snapshot_exclude:
   - /var/lib/flatpak/***
   - /swap/***
+
+# btrfs mode cannot exclude a path, only leave out another subvolume: these
+# directories move into top-level subvolumes, mounted in their place.
+system_updates_snapshot_subvolumes:
+  - { path: /var/lib/flatpak, subvolume: "@flatpak" }
 
 # Bazzite: how often uupd tries again while the machine is too busy to update,
 # and for how long after the first try (systemd time spans); the number of
