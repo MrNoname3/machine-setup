@@ -7,9 +7,11 @@ set -eu
 if [ -f "${HOME}/.vscode/extensions/extensions.json" ]; then
   code=code
   list="${HOME}/.vscode/extensions/extensions.json"
+  config="${HOME}/.config/Code"
 elif [ -f "${HOME}/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json" ]; then
   code="flatpak run --command=code com.visualstudio.code"
   list="${HOME}/.var/app/com.visualstudio.code/data/vscode/extensions/extensions.json"
+  config="${HOME}/.var/app/com.visualstudio.code/config/Code"
 else
   exit 0
 fi
@@ -62,4 +64,7 @@ if obsolete:
 else:
     os.remove(mark)
 ' "$(dirname "${list}")"
+# VS Code keeps the package of every extension version it installed; the
+# installed extensions do not need them.
+rm -rf "${config}/CachedExtensionVSIXs"
 extensions pinned | sed 's/^/Pinned, not updated: /'
