@@ -40,3 +40,13 @@ password):
 ```sh
 ssh -t <login>@<machine> 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)" -- <inventory-host>'
 ```
+
+## Moving an existing install onto this layout
+
+A machine installed by the graphical installer (LUKS, LVM, ext4) gets the same
+layout without a reinstall from [to-btrfs.sh](to-btrfs.sh), run on the rescue
+stick with the LUKS mapping open and a disk with room for the root's copy
+mounted. Its header gives the two steps; restore wipes the mapping, so it runs
+only after backup's checksum comparison came out empty. After the first boot
+the playbook's `zram` and `system-updates` roles add the swap file and switch
+Timeshift to btrfs mode.
