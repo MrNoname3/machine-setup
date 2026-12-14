@@ -73,6 +73,8 @@ if [[ "${dry}" -eq 1 ]]; then
 fi
 podman image prune -f >/dev/null
 
-if podman system check --help >/dev/null 2>&1; then
+# podman 4 answers "system check --help" with the system help and exit 0, so
+# the subcommand list tells whether check exists.
+if podman system --help | grep -qE '^[[:space:]]+check[[:space:]]'; then
   podman system check --quick
 fi
