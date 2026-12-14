@@ -1,0 +1,6 @@
+[Unit]
+Description=Empty from the trash what was deleted {{ base_trash_days }} days ago or earlier
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/trash-empty -f {{ base_trash_days }}

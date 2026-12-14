@@ -201,3 +201,31 @@
     mode: "{{ user_config_mode | default('0644') }}"
   become: false
   when: base_gtk_bookmarks | length > 0
+
+- name: Install trash-cli
+  ansible.builtin.apt:
+    name: trash-cli
+    state: present
+
+- name: Install the trash emptying units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: /etc/systemd/user/{{ item.dest }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: base-trash-empty.service.j2, dest: base-trash-empty.service }
+    - { src: ../files/base-trash-empty.timer, dest: base-trash-empty.timer }
+  loop_control:
+    label: "{{ item.dest }}"
+
+# systemctl --global enable, for every user's session manager from its next
+# start; the systemd module reports a change on every run there. A check run
+# copies no unit file, so the link has nothing to point at.
+- name: Enable the trash emptying timer
+  ansible.builtin.file:
+    src: /etc/systemd/user/base-trash-empty.timer
+    dest: /etc/systemd/user/timers.target.wants/base-trash-empty.timer
+    state: link
+  ignore_errors: "{{ ansible_check_mode }}"

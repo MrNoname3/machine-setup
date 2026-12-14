@@ -118,3 +118,7 @@ text_mimetypes:
   - application/yaml
   - application/x-yaml
   - text/x-java
+
+# A daily user timer empties from every trash what was deleted this many days
+# ago or earlier (trash-empty); Cinnamon has no setting that does it.
+base_trash_days: 30
