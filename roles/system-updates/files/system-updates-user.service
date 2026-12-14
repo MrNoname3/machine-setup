@@ -4,5 +4,7 @@ ConditionACPower=true
 
 [Service]
 Type=oneshot
+# Pruning first, as in system-updates-flatpak.service.
+ExecStart=/usr/bin/flatpak uninstall --user --unused --noninteractive -y
 ExecStart=/usr/bin/flatpak update --user --noninteractive -y
 ExecStart=/usr/bin/cinnamon-spice-updater --update-all
