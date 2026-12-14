@@ -3,3 +3,7 @@
 # AutoUpdate=registry would move the runner out from under the pin.
 [Image]
 Image=docker.io/gitea/runner:6.2.0
+
+[Service]
+# The pull runs before the runner, so it waits for the network the same way.
+ExecStartPre=-%h/.local/bin/gitea-runner-wait registry-1.docker.io

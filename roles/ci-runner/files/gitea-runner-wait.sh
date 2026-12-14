@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #
-# Wait, for at most a minute, until the forge's hostname (the one argument)
-# resolves.
+# Wait, for at most a minute, until a hostname (the one argument) resolves:
+# the registry's before the runner's image is pulled, the forge's before every
+# start of the runner.
 #
-# The quadlet runs this before every start of the runner. At boot a user service
-# can start before the host's network is up; Podman 5 waits for it, Podman 4
-# does not. The runner would then retry by itself, but only every 30 seconds,
-# and with a warning in the log at every boot.
+# At boot a user service can start before the host's network is up; Podman 5
+# waits for it, Podman 4 does not. The pull would then fail and keep the runner
+# from starting; the runner itself would retry, but only every 30 seconds, and
+# with a warning in the log at every boot.
 #
 set -euo pipefail
 
