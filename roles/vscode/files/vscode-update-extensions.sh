@@ -42,9 +42,11 @@ import json, os, shutil, sys
 root = sys.argv[1]
 mark = os.path.join(root, ".obsolete")
 try:
-    obsolete = json.load(open(mark))
+    text = open(mark).read()
 except FileNotFoundError:
     sys.exit()
+# The CLI may leave the file empty when nothing is obsolete.
+obsolete = json.loads(text) if text.strip() else {}
 used = []
 for pid in filter(str.isdigit, os.listdir("/proc")):
     try:
