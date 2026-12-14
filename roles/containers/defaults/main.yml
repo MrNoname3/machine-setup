@@ -33,5 +33,6 @@ container_docker_cli: false
 container_docker_host_export: false
 
 # A user timer removes the images a newer one of the same repository
-# replaces and no container uses, and the dangling ones (podman-image-tidy).
+# replaces and no container uses, untagged ones long left without a newer
+# copy, and the dangling ones (podman-image-tidy).
 container_image_tidy: true

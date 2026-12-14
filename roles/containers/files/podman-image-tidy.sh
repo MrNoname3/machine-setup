@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Remove the images that a newer one of the same repository replaces and no
 # container uses, then the dangling ones. Per repository the highest tag stays
-# (by version) or, with no tag left, the newest copy; local builds (localhost/)
-# are never touched, as they cannot be pulled again. A storage check follows
+# (by version) or, with no tag left, the newest copy unless it is older than
+# untagged_days; local builds (localhost/) are never touched, as they cannot
+# be pulled again. A storage check follows
 # where podman has one, so damage shows as a failed unit.
 #
 #   podman-image-tidy [--dry-run]
@@ -15,6 +16,11 @@ case "${1:-}" in
   *) echo "usage: podman-image-tidy [--dry-run]" >&2; exit 2 ;;
 esac
 
+# A repository with no tag left whose newest copy is this old gets no newer
+# one: it was renamed or dropped.
+untagged_days=60
+cutoff=$(date -d "-${untagged_days} days" +%s)
+
 used=" $(podman ps -a --no-trunc --format '{{.ImageID}}' | tr '\n' ' ')"
 
 # One row per name: repository, 1 if tagged, tag, creation (UTC), id. Sorted so
@@ -26,7 +32,7 @@ rows="$(podman images --no-trunc --format '{{.Repository}}|{{.Tag}}|{{.CreatedAt
 # An image stays if it is the first of any repository it is named in, a local
 # build, or in use; dangling images are left to the prune below.
 keep="${used}" repo_seen=" " candidates=""
-while IFS='|' read -r repo _ _ _ id; do
+while IFS='|' read -r repo tagged _ created id; do
   case "${repo}" in
     "<none>") continue ;;
     localhost/*) keep="${keep}${id} " ;;
@@ -34,7 +40,14 @@ while IFS='|' read -r repo _ _ _ id; do
   esac
   case "${repo_seen}" in
     *" ${repo} "*) candidates="${candidates}${id} " ;;
-    *) repo_seen="${repo_seen}${repo} " keep="${keep}${id} " ;;
+    *)
+      repo_seen="${repo_seen}${repo} "
+      if [[ "${tagged}" -eq 0 && $(date -d "${created% UTC}" +%s) -lt ${cutoff} ]]; then
+        candidates="${candidates}${id} "
+      else
+        keep="${keep}${id} "
+      fi
+      ;;
   esac
 done <<<"${rows}"
 

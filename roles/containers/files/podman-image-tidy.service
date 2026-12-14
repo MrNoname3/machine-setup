@@ -1,5 +1,5 @@
 [Unit]
-Description=Remove replaced and dangling Podman images
+Description=Remove replaced, abandoned and dangling Podman images
 
 [Service]
 Type=oneshot
