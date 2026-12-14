@@ -3,8 +3,9 @@
 # stays, at a lower priority). An empty zram device takes no memory; pages go
 # there only under memory pressure. On a Debian-family host the role sets the
 # device up; Fedora's zram-generator-defaults already does that on Bazzite, so
-# there it only tunes swapping for it. It needs root, so a run without it skips
-# the role with a notice.
+# there it only tunes swapping for it. With zram_disk_swap_size set it makes
+# that disk swap too, as a file on a btrfs root. It needs root, so a run
+# without it skips the role with a notice.
 
 - name: Check whether this run has root
   ansible.builtin.command: id -u
@@ -58,3 +59,64 @@
         state: started
         daemon_reload: true
       when: ansible_facts['os_family'] == "Debian"
+
+- name: Read the root filesystem
+  ansible.builtin.command: findmnt -n -o FSTYPE,UUID /
+  register: zram_root
+  changed_when: false
+  check_mode: false
+  when: zram_uid.stdout == "0" and zram_disk_swap_size | length > 0
+
+- name: Note that the disk swap file waits for a btrfs root
+  ansible.builtin.debug:
+    msg: The disk swap file is made on a btrfs root only; / is {{ zram_root.stdout.split()[0] }}.
+  when: zram_root.stdout is defined and zram_root.stdout.split()[0] != "btrfs"
+
+- name: Set up the disk swap file
+  when: zram_root.stdout is defined and zram_root.stdout.split()[0] == "btrfs"
+  vars:
+    zram_root_uuid: "{{ zram_root.stdout.split()[1] }}"
+  block:
+    # @swap sits beside @ at the top level, which no mount shows: mount it
+    # for a moment to make the subvolume.
+    - name: Create the @swap subvolume
+      ansible.builtin.shell: |
+        set -eu
+        top=$(mktemp -d)
+        mount -o subvolid=5 UUID={{ zram_root_uuid }} "${top}"
+        if [ -d "${top}/@swap" ]; then r=present; else btrfs -q subvolume create "${top}/@swap"; r=created; fi
+        umount "${top}"; rmdir "${top}"
+        echo "${r}"
+      register: zram_swap_subvol
+      changed_when: zram_swap_subvol.stdout | default('') == "created"
+
+    - name: Mount @swap at /swap
+      ansible.posix.mount:
+        path: /swap
+        src: UUID={{ zram_root_uuid }}
+        fstype: btrfs
+        opts: subvol=@swap
+        state: mounted
+
+    # mkswapfile makes the file NOCOW and allocated, as swap on btrfs needs.
+    - name: Create the swap file
+      ansible.builtin.command: btrfs filesystem mkswapfile --size {{ zram_disk_swap_size }} /swap/swapfile
+      args:
+        creates: /swap/swapfile
+
+    - name: List the swap file in fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^/swap/swapfile\s'
+        line: /swap/swapfile none swap defaults 0 0
+
+    - name: Read the active swap
+      ansible.builtin.command: swapon --show=NAME --noheadings
+      register: zram_swap_active
+      changed_when: false
+      check_mode: false
+
+    - name: Turn the swap file on
+      ansible.builtin.command: swapon /swap/swapfile
+      changed_when: true
+      when: "'/swap/swapfile' not in zram_swap_active.stdout_lines"

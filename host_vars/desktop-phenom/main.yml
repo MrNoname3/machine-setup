@@ -260,3 +260,7 @@ system_disk_luks_options:
 # roles/ci-runner/README.md).
 ci_runner_job_memory: 1536m
 ci_runner_job_cpus: "1"
+
+# A 4 GB swap file behind zram, so a few more browser windows slow the
+# machine down rather than wake the OOM killer (zram role).
+zram_disk_swap_size: 4g

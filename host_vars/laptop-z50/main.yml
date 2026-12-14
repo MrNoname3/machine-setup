@@ -147,3 +147,7 @@ flatpak_apps:
 # --- Machine-local values (see local.yml) ---
 # ssh_port                      hardened SSH port
 # wg_home_gateway_macs          trusted home default-gateway MAC(s)
+
+# A 4 GB swap file behind zram, so a few more browser windows slow the
+# machine down rather than wake the OOM killer (zram role).
+zram_disk_swap_size: 4g

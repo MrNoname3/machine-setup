@@ -13,3 +13,9 @@ zram_sysctl:
   vm.page-cluster: 0
   vm.watermark_boost_factor: 0
   vm.watermark_scale_factor: 125
+
+# A swap file on the disk, behind zram (a btrfs-progs size such as 4g; empty
+# leaves the disk swap alone). It sits in the top-level subvolume @swap,
+# mounted at /swap, so snapshots of @ leave it out. Made on a btrfs root only,
+# and once: a new size takes removing the file first.
+zram_disk_swap_size: ""

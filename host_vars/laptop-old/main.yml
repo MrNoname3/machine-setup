@@ -326,3 +326,7 @@ mesa_kisak_ppa: true
 # wg_home_gateway_macs          trusted home default-gateway MAC(s); if the AP
 #                               routes its own subnet (not bridge mode), add
 #                               its gateway MAC as well
+
+# A 4 GB swap file behind zram, so a few more browser windows slow the
+# machine down rather than wake the OOM killer (zram role).
+zram_disk_swap_size: 4g

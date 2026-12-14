@@ -10,9 +10,10 @@ system_updates_upgrade_snapshots: 2
 
 # rsync patterns Timeshift leaves out of its snapshots, on top of its own.
 # Flatpak apps do not depend on the system's packages and roll back on their
-# own (flatpak update --commit=).
+# own (flatpak update --commit=). The zram role's disk swap file is in /swap.
 system_updates_snapshot_exclude:
   - /var/lib/flatpak/***
+  - /swap/***
 
 # Bazzite: how often uupd tries again while the machine is too busy to update,
 # and for how long after the first try (systemd time spans); the number of
