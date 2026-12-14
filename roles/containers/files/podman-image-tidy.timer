@@ -1,5 +1,5 @@
 [Unit]
-Description=Remove replaced and dangling Podman images once a day
+Description=Remove replaced, abandoned and dangling Podman images once a day
 
 # Persistent: a day the machine was off is caught up at the next boot.
 [Timer]
