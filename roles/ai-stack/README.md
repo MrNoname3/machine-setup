@@ -235,8 +235,7 @@ model on this card.
 
 | Name | What | Context |
 |---|---|---|
-| `gpt-oss:20b-ggml` | the default LLM | 65536 |
-| `gpt-oss:20b-ggml-128k` | the same weights for opencode | 131072 |
+| `gpt-oss:20b-harmony-128k` | the LLM for opencode and the agents | 131072 |
 | `gemma4:12b-it-q8_0` | images ([The vision model](#the-vision-model)) | 65536 |
 | `nimble`, `clef-flash` | [decision models](#decision-models) | their own |
 
@@ -253,12 +252,13 @@ podman exec ollama sh -c "printf 'FROM <base>\nPARAMETER num_ctx <tokens>\n' \
 `podman exec ollama ollama ps` shows the context each loaded model got and its
 share on the GPU.
 
-**`gpt-oss:20b-ggml`** is the
-[ggml-org GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF), imported
-under its own name so that `ollama pull` cannot replace it: the registry's
-`gpt-oss:20b` keeps attention and embeddings in BF16 instead of Q8_0, and is
-slower (122 vs 155 tok/s) and about 1 GB larger. It is created with the
-command above, `<base>` being the GGUF's path inside the container.
+**`gpt-oss:20b-harmony-128k`** is `FROM gpt-oss:20b`, the registry build, at a
+131072 context. The agents drive it through tools, and the registry build uses
+ollama's `harmony` tool renderer, which handles a multi-turn tool loop
+reliably; a GGUF that ships its own chat template mis-renders such a loop (the
+model stalls or the request 500s), so a conductor task that needs many
+sequential tool calls rarely finishes. It sits 100% on the GPU at this context
+(12 GB).
 
 ### The vision model
 
@@ -277,6 +277,29 @@ ai-vision -q "What changed?" before.png after.png     # several at once
 `-e low` (`"reasoning_effort": "low"`) shortens its thinking. In opencode it
 is the provider's second model and takes images through `-f picture.png` or a
 paste.
+
+### Reverse engineering
+
+`ai-re` is an MCP server that turns a binary into annotated C. opencode's
+`reverse-engineer` agent drives it: give it a path and it decompiles the whole
+binary once with the host's flatpak Ghidra (headless), then names and comments
+the functions that matter and writes the result to a `.c` file.
+
+```
+opencode   →  @reverse-engineer  →  ghidra-re MCP (ai-re)  →  flatpak Ghidra
+```
+
+Ghidra runs a single time per binary; the decompiled corpus is cached under
+`$XDG_CACHE_HOME/ai-re` by the file's sha256, so every list/search/decompile
+call after that is instant and spends the model's context on code, not
+re-analysis. The tools are `open_binary`, `list_functions`, `search_code`,
+`decompile`, `annotate` (a rename or comment, which propagates to every later
+view and to the export) and `export_c` (writes the deliverable to a file rather
+than into the chat). ELF/PE/Mach-O are auto-detected; raw firmware with no
+container takes a `processor` (a Ghidra language id) and a load address. The
+20B model is reliable at reading and annotating decompiled code, but weak at
+navigating an unfamiliar stripped firmware to a single buggy function on its
+own.
 
 ### Decision models
 
@@ -321,7 +344,7 @@ ai-bench -g -n 10 --key "$(ai-key cli)" http://127.0.0.1:4000 gpt-oss
 To measure an upstream without the gateway, run it from a container on the
 network: `podman run --rm --network AI-network -v
 ~/.local/bin/ai-bench:/bench.py:ro --entrypoint python3 <any-python-image>
-/bench.py -g http://ollama.local:11434 gpt-oss:20b-ggml`.
+/bench.py -g http://ollama.local:11434 gpt-oss:20b`.
 
 Generation moves by 10-20% with whatever else holds the GPU, so compare
 medians of runs taken back to back.
@@ -503,7 +526,7 @@ interactive shell's PATH, and run it in the background rather than under a
 foreground `timeout`, which hangs it:
 
 ```bash
-/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml-128k "…"
+/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-harmony-128k "…"
 ```
 
 opencode takes its project from `$PWD`. `flatpak-spawn --host` starts it in

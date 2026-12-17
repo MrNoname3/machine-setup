@@ -27,6 +27,7 @@ reaches the agents at once and `git pull` is the whole update.
 | `scratch` | installs and experiments in a throwaway container or venv, never on the host |
 | `commits-and-comments` | where each kind of prose goes, and the pre-push privacy pass |
 | `audit-findings` | working through a review or analyser report, one proven finding at a time |
+| `reverse-engineer` | a binary to annotated C via the local headless-Ghidra pipeline, delegated to opencode's agent |
 
 Skill commands are called by their full path,
 `~/.claude/skills/<name>/<command>`: the bare name needs `~/.local/bin` on

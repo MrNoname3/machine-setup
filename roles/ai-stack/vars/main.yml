@@ -10,3 +10,4 @@ ai_stack_commands:
   - ai-decide.sh
   - ai-image.sh
   - ai-bench.py
+  - ai-re.py

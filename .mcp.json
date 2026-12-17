@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ghidra-re": {
+      "command": "ai-re",
+      "args": []
+    }
+  }
+}
