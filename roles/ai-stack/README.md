@@ -278,6 +278,29 @@ ai-vision -q "What changed?" before.png after.png     # several at once
 is the provider's second model and takes images through `-f picture.png` or a
 paste.
 
+### Reverse engineering
+
+`ai-re` is an MCP server that turns a binary into annotated C. opencode's
+`reverse-engineer` agent drives it: give it a path and it decompiles the whole
+binary once with the host's flatpak Ghidra (headless), then names and comments
+the functions that matter and writes the result to a `.c` file.
+
+```
+opencode   →  @reverse-engineer  →  ghidra-re MCP (ai-re)  →  flatpak Ghidra
+```
+
+Ghidra runs a single time per binary; the decompiled corpus is cached under
+`$XDG_CACHE_HOME/ai-re` by the file's sha256, so every list/search/decompile
+call after that is instant and spends the model's context on code, not
+re-analysis. The tools are `open_binary`, `list_functions`, `search_code`,
+`decompile`, `annotate` (a rename or comment, which propagates to every later
+view and to the export) and `export_c` (writes the deliverable to a file rather
+than into the chat). ELF/PE/Mach-O are auto-detected; raw firmware with no
+container takes a `processor` (a Ghidra language id) and a load address. The
+20B model is reliable at reading and annotating decompiled code, but weak at
+navigating an unfamiliar stripped firmware to a single buggy function on its
+own.
+
 ### Decision models
 
 A decision model answers typed questions about a text with probabilities,
