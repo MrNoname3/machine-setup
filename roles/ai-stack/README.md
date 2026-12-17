@@ -235,8 +235,8 @@ model on this card.
 
 | Name | What | Context |
 |---|---|---|
-| `gpt-oss:20b-ggml` | the default LLM | 65536 |
-| `gpt-oss:20b-ggml-128k` | the same weights for opencode | 131072 |
+| `gpt-oss:20b-ggml` | the default LLM for plain, tool-free prompts | 65536 |
+| `gpt-oss:20b-harmony-128k` | opencode and the agents (harmony tool template) | 131072 |
 | `gemma4:12b-it-q8_0` | images ([The vision model](#the-vision-model)) | 65536 |
 | `nimble`, `clef-flash` | [decision models](#decision-models) | their own |
 
@@ -259,6 +259,16 @@ under its own name so that `ollama pull` cannot replace it: the registry's
 `gpt-oss:20b` keeps attention and embeddings in BF16 instead of Q8_0, and is
 slower (122 vs 155 tok/s) and about 1 GB larger. It is created with the
 command above, `<base>` being the GGUF's path inside the container.
+
+**`gpt-oss:20b-harmony-128k`** is `FROM gpt-oss:20b` (the registry build)
+instead, because that is the one the agents drive through tools. The ggml-org
+GGUF carries its own chat template, which mis-renders a multi-turn tool loop:
+the model stalls or the request 500s, and a conductor task that needs many
+sequential tool calls rarely finishes. The registry build uses ollama's
+`harmony` tool renderer and drives such loops reliably. The extra gigabyte and
+the lower throughput are worth it where tools matter; at 131072 context it
+still sits 100% on the GPU (12 GB). `-ggml` stays the default for plain,
+tool-free prompts, where its own template is fine and it is faster.
 
 ### The vision model
 
@@ -503,7 +513,7 @@ interactive shell's PATH, and run it in the background rather than under a
 foreground `timeout`, which hangs it:
 
 ```bash
-/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-ggml-128k "…"
+/home/linuxbrew/.linuxbrew/bin/opencode run -m ai-stack/gpt-oss:20b-harmony-128k "…"
 ```
 
 opencode takes its project from `$PWD`. `flatpak-spawn --host` starts it in

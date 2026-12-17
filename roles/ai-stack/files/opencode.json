@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "ai-stack/gpt-oss:20b-ggml-128k",
+  "model": "ai-stack/gpt-oss:20b-harmony-128k",
   "providers": {
     "ai-stack": {
       "name": "ai-stack (local)",
@@ -10,8 +10,8 @@
         "apiKey": "{file:~/.config/opencode/ai-stack-key}"
       },
       "models": {
-        "gpt-oss:20b-ggml-128k": {
-          "name": "GPT OSS 20B (128k)",
+        "gpt-oss:20b-harmony-128k": {
+          "name": "GPT OSS 20B (128k, harmony)",
           "capabilities": {
             "tools": true,
             "input": ["text"],
@@ -33,7 +33,7 @@
     }
   },
   "agents": {
-    "title": { "model": "ai-stack/gpt-oss:20b-ggml-128k" }
+    "title": { "model": "ai-stack/gpt-oss:20b-harmony-128k" }
   },
   "permissions": [
     { "action": "external_directory", "resource": "*", "effect": "deny" }
