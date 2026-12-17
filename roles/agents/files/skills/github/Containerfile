@@ -7,7 +7,7 @@ RUN apk add --no-cache git jq ca-certificates
 # gh from its own releases, which Alpine's package trails by several versions;
 # the tarball is checked against the release's checksum list.
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=2.107.0
+ARG GH_VERSION=2.108.0
 RUN set -eu; \
     arch=$(apk --print-arch | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
     base="https://github.com/cli/cli/releases/download/v${GH_VERSION}"; \
