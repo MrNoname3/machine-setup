@@ -2,7 +2,7 @@
 # Renovate proposes a new version as a pull request, the single update path:
 # AutoUpdate=registry would move the runner out from under the pin.
 [Image]
-Image=docker.io/gitea/runner:6.2.0
+Image=docker.io/gitea/runner:6.2.1
 
 [Service]
 # The pull runs before the runner, so it waits for the network the same way.

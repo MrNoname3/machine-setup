@@ -27,7 +27,7 @@ gate_python
 # keeps under a bare name are found by their shebang instead.
 step "ruff and pyright (Python without .py)"
 mapfile -t bare_python < <(git ls-files ':(exclude)*.py' ':(exclude)*.j2' | while IFS= read -r f; do
-  if [[ ! -L "${f}" ]] && head -n 1 -- "${f}" 2>/dev/null | grep -qE '^#!.*\bpython3?\b'; then echo "${f}"; fi
+  if [[ ! -L "${f}" ]] && grep -qE '^#!.*\bpython3?\b' < <(head -n 1 -- "${f}" 2>/dev/null); then echo "${f}"; fi
 done)
 "${VENV}/bin/ruff" check "${bare_python[@]}"
 "${VENV}/bin/pyright" "${bare_python[@]}"

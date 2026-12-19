@@ -51,7 +51,7 @@ fi
 # some files by their path from rnndb/: keep the tree's layout.
 D=${OUT}/opt/mmt/share/envytools
 mkdir -p "${D}/docs/nvrm"
-cp -r "${B}/envytools/rnndb" "${D}/"
-cp -r "${B}/envytools/build/rnndb-generated" "${D}/"
-cp -r "${B}/envytools/docs/nvrm/rnndb" "${D}/docs/nvrm/"
+cp -R "${B}/envytools/rnndb" "${D}/"
+cp -R "${B}/envytools/build/rnndb-generated" "${D}/"
+cp -R "${B}/envytools/docs/nvrm/rnndb" "${D}/docs/nvrm/"
 rm -rf "${B}"
