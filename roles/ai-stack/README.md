@@ -399,7 +399,14 @@ ai-tts -l                        # models this server has
 ai-stt recording.mp3
 ai-stt -g en audio/*.mp3         # -g: a language hint; several files print name<TAB>text
 ai-stt -j clip.wav > clip.json   # full response: segments and timings
+ai-subtitle -g en 'Episode 01.mkv'  # writes 'Episode 01.en.srt' beside it
 ```
+
+`ai-stt` sends a file in one request, which suits a clip. For a film or an
+episode `ai-subtitle` cuts the audio at silences into one- to two-minute
+chunks, retries a chunk that fell into Whisper's repetition loop in two
+halves, and writes an `.srt`; its header says what else it drops. A file whose
+`.srt` already exists is skipped, so a batch can be rerun.
 
 `ai-tts` takes the format from the output name (mp3, opus, aac, flac, wav,
 pcm, all from the server); `TTS_URL`, `TTS_MODEL` and `TTS_VOICE` change the

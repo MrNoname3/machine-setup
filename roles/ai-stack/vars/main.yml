@@ -5,6 +5,7 @@ ai_stack_commands:
   - ai-status.sh
   - ai-logs.sh
   - ai-stt.sh
+  - ai-subtitle.py
   - ai-tts.sh
   - ai-vision.sh
   - ai-decide.sh
