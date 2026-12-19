@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,8 +28,22 @@ from collections.abc import Callable
 from typing import Any
 
 PROTOCOL = "2025-06-18"
-CACHE = os.path.join(
-    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "ai-re")
+
+
+def _cache_root() -> str:
+    """Where the per-binary corpus is cached.
+
+    Normally $XDG_CACHE_HOME/ai-re. Inside a flatpak sandbox that variable
+    points at the app's own ~/.var/app/<app> dir, which the host Ghidra flatpak
+    (--filesystem=home) cannot read; fall back to the real ~/.cache, a plain
+    home path both the sandbox and the host flatpak can reach."""
+    if os.path.exists("/.flatpak-info"):
+        return os.path.join(os.path.expanduser("~/.cache"), "ai-re")
+    base = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
+    return os.path.join(base, "ai-re")
+
+
+CACHE = _cache_root()
 DECOMP_CAP = 8000          # chars returned by decompile for one function
 SEARCH_CAP = 40            # lines returned by search_code
 LIST_CAP = 40              # functions returned by list_functions
@@ -72,8 +87,17 @@ public class DumpAll extends GhidraScript {
 # --------------------------------------------------------------------------- #
 # Ghidra headless
 # --------------------------------------------------------------------------- #
+def in_sandbox() -> bool:
+    """True inside a flatpak sandbox (e.g. an agent in the VS Code flatpak),
+    where flatpak itself is unavailable but the host is reachable through
+    flatpak-spawn."""
+    return os.path.exists("/.flatpak-info") and bool(shutil.which("flatpak-spawn"))
+
+
 def headless_cmd() -> list[str]:
-    """The argv prefix that runs analyzeHeadless, however Ghidra is installed."""
+    """The argv that runs analyzeHeadless on the host, however Ghidra is
+    installed. In a sandbox this names the host's flatpak binary; analyze()
+    wraps the whole command in flatpak-spawn to reach it."""
     env = os.environ.get("AI_RE_HEADLESS")
     if env:
         return env.split()
@@ -125,13 +149,26 @@ def analyze(binary: str, processor: str | None = None,
                 cmd += ["-loader-baseAddr", base]
         elif base:
             cmd += ["-loader-baseAddr", base]
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        # Write Ghidra's output to a file, then read it back. In a sandbox the
+        # redirect must run host-side: a stdout fd handed to the host across
+        # the flatpak-spawn portal is truncated, but a file the host shell
+        # opens itself (on the home filesystem both sides share) is not.
+        out_path = os.path.join(workdir, "ghidra.out")
+        if in_sandbox():
+            inner = f"exec {shlex.join(cmd)} > {shlex.quote(out_path)} 2>&1"
+            subprocess.run(["flatpak-spawn", "--host", "sh", "-c", inner],
+                           timeout=1800)
+        else:
+            with open(out_path, "w") as outfh:
+                subprocess.run(cmd, stdout=outfh, stderr=subprocess.STDOUT,
+                               timeout=1800)
+        with open(out_path, encoding="utf-8", errors="replace") as fh:
+            corpus = fh.read()
     finally:
         shutil.rmtree(proj, ignore_errors=True)
-    corpus = out.stdout
     if "######## TOTAL" not in corpus:
-        tail = (out.stdout + "\n" + out.stderr)[-1500:]
-        raise RuntimeError(f"Ghidra produced no functions. Last output:\n{tail}")
+        raise RuntimeError("Ghidra produced no functions. Last output:\n"
+                           + corpus[-1500:])
     return corpus
 
 

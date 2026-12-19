@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "ghidra-re": {
-      "command": "ai-re",
-      "args": []
+      "command": "python3",
+      "args": ["roles/ai-stack/files/ai-re.py"]
     }
   }
 }
