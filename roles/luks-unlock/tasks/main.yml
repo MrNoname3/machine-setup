@@ -36,18 +36,6 @@
     state: absent
   notify: Rebuild initramfs
 
-# Removes the early-loaded USB-ethernet drivers an unlock over a USB adapter
-# needed; the unlock goes through the built-in port.
-- name: Remove the legacy USB-ethernet force-load from the initramfs
-  ansible.builtin.lineinfile:
-    path: /etc/initramfs-tools/modules
-    line: "{{ item }}"
-    state: absent
-  loop:
-    - usbnet
-    - ax88179_178a
-  notify: Rebuild initramfs
-
 - name: Enable initramfs networking (DHCP) via the kernel cmdline
   # The unlock IP is pinned by a DHCP reservation on the router (MAC -> fixed
   # address), so the initramfs and the booted system both get the same address.
