@@ -41,7 +41,7 @@ VERSION=${ATOMISP_TAG#v}
 OUT=${TI_OUT}/dkms/atomisp-${VERSION}
 rm -rf "${TI_OUT}"/dkms/atomisp-*
 mkdir -p "${OUT}"
-cp -r "${WORK}/linux/${DIR}/." "${OUT}/"
+cp -R "${WORK}/linux/${DIR}/." "${OUT}/"
 # In the tree the driver finds its headers through $(srctree); built on its
 # own they sit next to the Makefile.
 # shellcheck disable=SC2016  # make variables, not shell ones

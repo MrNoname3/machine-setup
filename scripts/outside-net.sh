@@ -42,7 +42,7 @@ die() { echo "$*" >&2; exit 1; }
 usage() { die "usage: $0 up [wifi] [eth] | down | status | run CMD..."; }
 
 # First IPv4 entry of a "Key = a, b" line of the WireGuard config.
-conf_v4() { sed -n "s/^$1 *= *//p" "$2" | tr ',' '\n' | tr -d ' ' | grep -m1 -F .; }
+conf_v4() { grep -m1 -F . < <(sed -n "s/^$1 *= *//p" "$2" | tr ',' '\n' | tr -d ' '); }
 
 root_up() {
   local addr dns
