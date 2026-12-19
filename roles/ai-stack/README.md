@@ -271,10 +271,11 @@ reasons enough to name functions well and still finishes the tool loop.
 
 `qwen3-coder:30b-128k` (`FROM qwen3-coder:30b`, a non-thinking 30B MoE, also
 100% on the GPU at 15 GB) is the alternative to pick in opencode for chat that
-must stay grounded in the files; it has no reasoning effort to set. It is not a
-drop-in for the `reverse-engineer` agent, though: through opencode it emits its
-tool calls in a format the gateway does not parse into calls, so it drives the
-ghidra-re tools unreliably.
+must stay grounded in the files; it has no reasoning effort to set. It also
+reverse-engineers well, so the `reverse-engineer-qwen` agent is the same
+workflow on qwen rather than gpt-oss — pick whichever drives a given binary
+better. Very occasionally qwen emits a tool call the gateway does not parse, so
+a run may misfire and need repeating.
 
 ### The vision model
 
