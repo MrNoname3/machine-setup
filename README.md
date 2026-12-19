@@ -73,6 +73,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 | [resource-top](tools/resource-top/) | memory and CPU use per program |
 | [gtasa-intro](tools/gtasa-intro/) | GTA San Andreas's intro videos under Proton |
 | [ci-job-image](tools/ci-job-image/) | the image the CI runners' `ubuntu-latest` jobs run |
+| [virus-scan](tools/virus-scan/) | ClamAV on demand in a throwaway container: a file, a directory or a whole machine |
 
 ## Where to change what
 
