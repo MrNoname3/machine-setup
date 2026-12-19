@@ -42,7 +42,7 @@ mapfile -t parts < <(lsblk -rnpo PATH,FSTYPE | awk '$2 == "crypto_LUKS" { print 
 declare -A taken=()
 files=()
 for part in "${parts[@]}"; do
-  if lsblk -nlo MOUNTPOINTS "${part}" | grep -qxE '/|/sysroot'; then
+  if grep -qxE '/|/sysroot' < <(lsblk -nlo MOUNTPOINTS "${part}"); then
     disk=system
   else
     disk=$(lsblk -dno PARTLABEL "${part}")

@@ -105,8 +105,8 @@ cp "${WORK}"/tvnc/PFiles/TightVNC/{tvnserver.exe,screenhooks32.dll,screenhooks64
 # Windows reads these as text, so they get CRLF line ends.
 for f in start-remote.cmd tightvnc.reg; do sed 's/$/\r/' "${SRC}/files/${f}" >"${R}/${f}"; done
 sed 's/$/\r/' "${SRC}/files/sshd_config" >"${R}/ssh/sshd_config"
-[[ -z "${drivers}" ]] || cp -r "${drivers}" "${R}/drivers"
-[[ -z "${extra}" ]] || cp -r "${extra}" "${R}/extra"
+[[ -z "${drivers}" ]] || cp -R "${drivers}" "${R}/drivers"
+[[ -z "${extra}" ]] || cp -R "${extra}" "${R}/extra"
 
 # HBCD_PE.ini is Hiren's own startup hook; its ExtPrograms block runs once
 # the desktop is up, with the boot medium as Y:.

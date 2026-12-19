@@ -137,7 +137,7 @@ mapfile -t HOSTS < <(awk '!/^[[:space:]]*($|#|\[)/ {print $1}' "${REPO_DIR}/inve
 # Suggest the host matching this OS as the default menu choice; a machine named
 # after an inventory host is that host.
 DEFAULT=""
-if printf '%s\n' "${HOSTS[@]}" | grep -qx "$(hostname)"; then
+if grep -qx "$(hostname)" < <(printf '%s\n' "${HOSTS[@]}"); then
   DEFAULT=$(hostname)
 else
   case "${OS_FAMILY}" in
@@ -162,7 +162,7 @@ fi
 
 RUN=no
 if [[ -n "${HOST}" ]]; then
-  printf '%s\n' "${HOSTS[@]}" | grep -qx "${HOST}" || die "host '${HOST}' not in inventory.ini (on branch '${TARGET}')"
+  grep -qx "${HOST}" < <(printf '%s\n' "${HOSTS[@]}") || die "host '${HOST}' not in inventory.ini (on branch '${TARGET}')"
   RUN=yes
 else
   msg "Which machine is this? (0 = just clone/update, don't run the playbook)"
