@@ -258,9 +258,13 @@ def tool_open_binary(path: str, processor: str | None = None,
             text = fh.read()
     else:
         text = analyze(path, processor, base_address)
+    corp = Corpus(text)
+    # Only persist an analysis that actually found functions: a 0-function
+    # result (e.g. a truncated or wrong input) must not stick in the cache and
+    # shadow a later retry of the same file.
+    if not reused and corp.order:
         with open(cached, "w", encoding="utf-8") as fh:
             fh.write(text)
-    corp = Corpus(text)
     SESSIONS["current"] = corp
     top = sorted(corp.order, key=lambda a: -len(corp.funcs[a]["code"]))[:12]
     lines = "\n".join(f"{a}  {corp.funcs[a]['name']}" for a in top)
