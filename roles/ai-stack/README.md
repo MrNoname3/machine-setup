@@ -235,7 +235,8 @@ model on this card.
 
 | Name | What | Context |
 |---|---|---|
-| `gpt-oss:20b-harmony-128k` | the LLM for opencode and the agents | 131072 |
+| `gpt-oss:20b-harmony-128k` | the default LLM for opencode and the agents | 131072 |
+| `qwen3-coder:30b-128k` | alternative in opencode; stronger at grounding in files | 131072 |
 | `gemma4:12b-it-q8_0` | images ([The vision model](#the-vision-model)) | 65536 |
 | `nimble`, `clef-flash` | [decision models](#decision-models) | their own |
 
@@ -259,6 +260,15 @@ reliably; a GGUF that ships its own chat template mis-renders such a loop (the
 model stalls or the request 500s), so a conductor task that needs many
 sequential tool calls rarely finishes. It sits 100% on the GPU at this context
 (12 GB).
+
+opencode runs it at **high** reasoning effort by default (the `#high` on the
+top-level `model`): at a lower effort gpt-oss reasons and uses tools far less,
+and then fills a thin answer with unverified specifics. The per-agent models
+(`title`, `reverse-engineer`) keep the default effort, where the task is cheap
+or tool-bound. `qwen3-coder:30b-128k` (`FROM qwen3-coder:30b`, a non-thinking
+30B MoE, also 100% on the GPU at 15 GB) is the alternative to pick in opencode
+for work that must stay grounded in the files; it has no reasoning effort to
+set.
 
 ### The vision model
 
