@@ -77,7 +77,7 @@ if [[ -z "${REVISION}" ]]; then
   mapfile -t BUILDS < <(sed -n 's/^Package:[[:space:]]*//p' debian/control)
   WANTED=()
   for b in "${BINARIES[@]}"; do
-    if printf '%s\n' "${BUILDS[@]}" | grep -qx -- "${b}"; then
+    if grep -qx -- "${b}" < <(printf '%s\n' "${BUILDS[@]}"); then
       WANTED+=("${b}")
     else
       printf 'build-deb.sh: %s %s no longer builds %s, skipped\n' "${SOURCE}" "${UPSTREAM}" "${b}" >&2

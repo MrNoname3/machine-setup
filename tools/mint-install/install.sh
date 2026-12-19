@@ -46,7 +46,7 @@ done
 [[ -b "${disk}" ]] || die "${disk} is not a block device"
 [[ -s "${key}" ]] || die "no public key in ${key}"
 [[ -t 0 ]] || die "run it in a terminal: it asks for a passphrase and a password"
-lsblk -nro MOUNTPOINTS "${disk}" | grep -q . && die "${disk} has mounted partitions"
+grep -q . < <(lsblk -nro MOUNTPOINTS "${disk}") && die "${disk} has mounted partitions"
 
 T=/mnt/target
 MAP=root_crypt

@@ -79,8 +79,8 @@ fetch "${MT_URL}/${MT_ISO_ZIP}"
 export GNUPGHOME="${WORK}/gnupg"
 mkdir -m 700 "${GNUPGHOME}"
 gpg -q --import "${RU_CACHE}/${SR_KEY_URL##*/}" 2>/dev/null
-gpg --status-fd 1 --verify "${RU_CACHE}/${SR_ISO}.asc" "${RU_CACHE}/${SR_ISO}" 2>/dev/null |
-  grep -q "^\[GNUPG:\] VALIDSIG .* ${SR_KEY_FPR}\$" || die "bad signature: ${SR_ISO}"
+grep -q "^\[GNUPG:\] VALIDSIG .* ${SR_KEY_FPR}\$" \
+  < <(gpg --status-fd 1 --verify "${RU_CACHE}/${SR_ISO}.asc" "${RU_CACHE}/${SR_ISO}" 2>/dev/null) || die "bad signature: ${SR_ISO}"
 sha256_pinned "${RU_CACHE}/${MT_BIN_ZIP}" "${MT_BIN_SHA256}"
 sha256_pinned "${RU_CACHE}/${MT_ISO_ZIP}" "${MT_ISO_SHA256}"
 echo "verified"
