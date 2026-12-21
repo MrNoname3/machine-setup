@@ -67,7 +67,7 @@ base_panel_launchers:
   - net.lutris.Lutris.desktop:flatpak
 
 # The key the ssh-access role authorizes for primary_user (roles/ssh-access/files).
-ssh_authorized_key_file: laptop.pub
+ssh_authorized_key_file: laptop-old.pub
 
 # Packages the base role installs.
 packages_present:

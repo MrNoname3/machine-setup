@@ -19,7 +19,7 @@ roles_enabled:
   - etckeeper
 
 # The key the ssh-access role authorizes for primary_user (roles/ssh-access/files).
-ssh_authorized_key_file: tablet.pub
+ssh_authorized_key_file: tablet-miix.pub
 
 # Packages the base role installs.
 packages_present:
