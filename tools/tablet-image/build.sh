@@ -18,7 +18,7 @@
 # Environment:
 #   TI_OUT       output directory (default work/tablet in this repository)
 #   TI_USER      the tablet user, UID 1000 (default tablet)
-#   TI_HOSTNAME  (default tablet)
+#   TI_HOSTNAME  (default tablet-lenovo-miix-2-8)
 #   TI_VBT       a Video BIOS Table for i915, for firmware that does not hand
 #                one over (see README); loaded through i915.vbt_firmware
 #   TI_CMDLINE   extra kernel parameters
@@ -40,7 +40,7 @@ set -euo pipefail
 SRC=$(dirname "$(readlink -f "$0")")
 TI_OUT=${TI_OUT:-${SRC}/../../work/tablet}
 TI_USER=${TI_USER:-tablet}
-TI_HOSTNAME=${TI_HOSTNAME:-tablet}
+TI_HOSTNAME=${TI_HOSTNAME:-tablet-lenovo-miix-2-8}
 TI_VBT=${TI_VBT:-}
 TI_CMDLINE=${TI_CMDLINE:-}
 TI_OVERLAY=${TI_OVERLAY:-}

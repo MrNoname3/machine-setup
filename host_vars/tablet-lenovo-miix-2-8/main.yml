@@ -1,6 +1,6 @@
 ---
-# Per-host settings for tablet-miix: a Lenovo Miix 2 8 running Debian 13 with
-# Phosh, installed from the image tools/tablet-image builds. The image carries
+# Per-host settings for tablet-lenovo-miix-2-8: a Lenovo Miix 2 8 running Debian
+# 13 with Phosh, installed from the image tools/tablet-image builds. The image carries
 # the hardware fixes, the desktop and the core applications; this playbook
 # configures access, keeps track of /etc and adds the applications the system
 # works without.
@@ -11,6 +11,7 @@
 # Roles to apply on this host (the "switch" for site.yml).
 roles_enabled:
   - base
+  - hostname       # the inventory name as hostname (needs root)
   - ssh-access
   - brave
   - phosh
@@ -19,7 +20,7 @@ roles_enabled:
   - etckeeper
 
 # The key the ssh-access role authorizes for primary_user (roles/ssh-access/files).
-ssh_authorized_key_file: tablet-miix.pub
+ssh_authorized_key_file: tablet-lenovo-miix-2-8.pub
 
 # Packages the base role installs.
 packages_present:

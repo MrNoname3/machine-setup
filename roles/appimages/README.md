@@ -66,7 +66,7 @@ CLI, keep the config.
 The repair is to re-run the role:
 
 ```sh
-./scripts/apply.sh desktop-bazzite --tags appimages -e ansible_become=false
+./scripts/apply.sh desktop-ryzen-5950x --tags appimages -e ansible_become=false
 ```
 
 **The role checks its own work.** Its last step asks Gear Lever
@@ -138,7 +138,7 @@ it only reports which declared entries are missing. Bootstrapping a fresh machin
 is opt-in, because the set runs to hundreds of MB:
 
 ```sh
-./scripts/apply.sh desktop-bazzite --tags appimages \
+./scripts/apply.sh desktop-ryzen-5950x --tags appimages \
   -e ansible_become=false -e appimages_install_missing=true
 ```
 

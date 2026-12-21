@@ -1,5 +1,5 @@
 ---
-# Per-host settings for laptop-z50: a Lenovo Z50 laptop with a KingDian
+# Per-host settings for laptop-lenovo-z50-70: a Lenovo Z50-70 laptop with a KingDian
 # S280 SSD, running Linux Mint with Cinnamon on LUKS and btrfs
 # (tools/mint-install). The desktop, games and remote maintenance, no
 # development tools.
@@ -10,6 +10,7 @@
 # Roles to apply on this host (the "switch" for site.yml).
 roles_enabled:
   - base
+  - hostname       # the inventory name as hostname (needs root)
   - ssh-access
   - brave
   - synology-drive
@@ -54,7 +55,7 @@ base_panel_launchers:
 iwlwifi_akm_patch_state: patched
 
 # The key the ssh-access and luks-unlock roles authorize for primary_user.
-ssh_authorized_key_file: laptop-z50.pub
+ssh_authorized_key_file: laptop-lenovo-z50-70.pub
 
 # Packages the base role installs.
 packages_present:

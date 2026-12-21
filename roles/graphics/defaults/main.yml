@@ -18,7 +18,7 @@ graphics_nvidia_vaapi_version: "0.0.18"
 graphics_nvidia_vaapi_ppa: https://ppa.launchpadcontent.net/ubuntuhandbook1/nvidia-vaapi/ubuntu
 
 # AMD GPU tuning (Bazzite / amdgpu). Empty default = the role does no GPU tuning
-# unless the host defines profiles; see host_vars/desktop-bazzite/main.yml.
+# unless the host defines profiles; see host_vars/desktop-ryzen-5950x/main.yml.
 #
 # Each profile is a voltage offset in mV (negative = undervolt, 0 = none) plus a
 # board power cap in watts. Values are host-specific and must be MEASURED, not

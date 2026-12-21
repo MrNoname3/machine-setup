@@ -191,5 +191,5 @@ root and cannot use the `-e ansible_become=false` invocation the other Bazzite
 roles use:
 
 ```
-./scripts/apply.sh desktop-bazzite --tags graphics -K
+./scripts/apply.sh desktop-ryzen-5950x --tags graphics -K
 ```

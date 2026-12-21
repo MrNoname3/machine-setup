@@ -17,10 +17,10 @@ The Ansible role is **non-destructive**: it only ensures the keyfile
 permissions, the `crypttab` auto-unlock entry, the mountpoint, the `fstab`
 line, and, where SELinux is enabled, the type of the disk's files
 (`storage_selinux_type`). It never partitions or formats a disk. It needs
-root, so on `desktop-bazzite` (no passwordless sudo) it runs only when asked:
+root, so on `desktop-ryzen-5950x` (no passwordless sudo) it runs only when asked:
 
 ```sh
-./scripts/apply.sh desktop-bazzite --tags storage -K
+./scripts/apply.sh desktop-ryzen-5950x --tags storage -K
 ```
 
 ## One-time manual bootstrap (DESTRUCTIVE — erases the target disk)

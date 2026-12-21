@@ -21,11 +21,11 @@ steps around it are written down in [docs/install.md](docs/install.md).
 
 | Host | Machine | OS |
 |---|---|---|
-| `desktop-bazzite` | main desktop, Radeon RX 9070 XT | Bazzite (KDE, rpm-ostree) |
-| `desktop-phenom-9850` | Phenom X4 9850 desktop, legacy BIOS, NVIDIA card | Linux Mint Cinnamon |
-| `laptop-old` | Sandy Bridge laptop, GT 520M Optimus | Linux Mint Cinnamon |
-| `laptop-z50` | Lenovo Z50, 840M Optimus | Linux Mint Cinnamon |
-| `tablet-miix` | Lenovo Miix 2 8 | Debian 13 + Phosh, from [tools/tablet-image](tools/tablet-image/) |
+| `desktop-ryzen-5950x` | main desktop: Ryzen 9 5950X, ASUS ROG Strix B550-F, Radeon RX 9070 XT | Bazzite (KDE, rpm-ostree) |
+| `desktop-phenom-9850` | Phenom X4 9850 desktop, ASUS M3N78-CM, legacy BIOS, NVIDIA card | Linux Mint Cinnamon |
+| `laptop-acer-aspire-5750g` | Acer Aspire 5750G, GT 520M Optimus | Linux Mint Cinnamon |
+| `laptop-lenovo-z50-70` | Lenovo Z50-70, 840M Optimus | Linux Mint Cinnamon |
+| `tablet-lenovo-miix-2-8` | Lenovo Miix 2 8 | Debian 13 + Phosh, from [tools/tablet-image](tools/tablet-image/) |
 
 An NVIDIA card's driver follows the host's group in `inventory.ini`
 (`nvidia_580`, `nouveau_tesla`; settings in `group_vars/`).

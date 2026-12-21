@@ -1,6 +1,6 @@
 ---
-# Per-host settings for desktop-phenom-9850: an AMD Phenom X4 9850 desktop (AM2+,
-# DDR2, legacy BIOS) with an NVIDIA card (its inventory group picks the driver),
+# Per-host settings for desktop-phenom-9850: an AMD Phenom X4 9850 desktop on an
+# ASUS M3N78-CM (AM2+, DDR2, legacy BIOS) with an NVIDIA card (its inventory group picks the driver),
 # running Linux Mint with Cinnamon on a LUKS-encrypted SSD.
 #
 # Machine-local values (ssh_port, wg_home_gateway_macs) live in local.yml next
@@ -9,7 +9,7 @@
 # Roles to apply on this host (the "switch" for site.yml).
 roles_enabled:
   - base
-  - hostname       # static hostname below (needs root)
+  - hostname       # the inventory name as hostname (needs root)
   - ssh-access
   - brave
   - git            # global git settings
@@ -35,9 +35,6 @@ roles_enabled:
   - system-updates # automatic upgrades, Timeshift snapshot before each
   - etckeeper
   - keyring
-
-# The host's name, as mint-install gives a new machine.
-system_hostname: desktop-phenom-9850
 
 # Cinnamon on Wayland: on the NVIDIA 580 driver Brave decodes video only there,
 # as on X11 the decoded frames reach the page only through EGL, where that
@@ -208,7 +205,7 @@ flatpak_apps:
   - com.github.tchx84.Flatseal   # flatpak permissions
 
 # AppImages integrated with Gear Lever. The schema, and why each update source
-# is set the way it is, are documented in host_vars/desktop-bazzite/main.yml and
+# is set the way it is, are documented in host_vars/desktop-ryzen-5950x/main.yml and
 # roles/appimages/README.md. A fresh machine needs the whole playbook, which
 # also installs Gear Lever:
 #   ./scripts/apply.sh desktop-phenom-9850 -e appimages_install_missing=true

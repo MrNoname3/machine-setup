@@ -9,8 +9,8 @@ checkout bootstraps for itself and runs the playbook locally for that host.
 | Host | Day to day | When root is needed |
 |---|---|---|
 | Mint hosts | `apply.sh <host>` (the playbook sets up passwordless sudo) | first run: `-K` |
-| `tablet-miix` | `apply.sh tablet-miix` (the image gives passwordless sudo) | — |
-| `desktop-bazzite` | `-e ansible_become=false` (no passwordless sudo) | `-K`; `graphics` and `storage` always need it, `storage` skips itself without root |
+| `tablet-lenovo-miix-2-8` | `apply.sh tablet-lenovo-miix-2-8` (the image gives passwordless sudo) | — |
+| `desktop-ryzen-5950x` | `-e ansible_become=false` (no passwordless sudo) | `-K`; `graphics` and `storage` always need it, `storage` skips itself without root |
 
 Without a terminal (an IDE, an agent) `--become-password-file
 scripts/sudo-askpass.sh` asks the sudo password in a desktop dialog instead

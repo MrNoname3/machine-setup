@@ -1,5 +1,5 @@
 ---
-# Per-host settings for laptop-old.
+# Per-host settings for laptop-acer-aspire-5750g: an Acer Aspire 5750G laptop.
 #
 # Machine-local values (ssh_port, wg_home_gateway_macs, and
 # optionally primary_user) live in local.yml next to this file — untracked by
@@ -9,6 +9,7 @@
 # Roles to apply on this host (the "switch" for site.yml).
 roles_enabled:
   - base
+  - hostname       # the inventory name as hostname (needs root)
   - ssh-access
   - printers       # the Samsung SCX-4x21 (printers below)
   - brave
@@ -67,7 +68,7 @@ base_panel_launchers:
   - net.lutris.Lutris.desktop:flatpak
 
 # The key the ssh-access role authorizes for primary_user (roles/ssh-access/files).
-ssh_authorized_key_file: laptop-old.pub
+ssh_authorized_key_file: laptop-acer-aspire-5750g.pub
 
 # Packages the base role installs.
 packages_present:
@@ -216,10 +217,10 @@ storage_disks:
     opts: defaults,nofail,nosuid,nodev,x-gvfs-show
 
 # AppImages integrated with Gear Lever. The schema, and why each update source
-# is set the way it is, are documented in host_vars/desktop-bazzite/main.yml and
+# is set the way it is, are documented in host_vars/desktop-ryzen-5950x/main.yml and
 # roles/appimages/README.md. A fresh machine needs the whole playbook, which
 # also installs Gear Lever:
-#   ./scripts/apply.sh laptop-old -e appimages_install_missing=true
+#   ./scripts/apply.sh laptop-acer-aspire-5750g -e appimages_install_missing=true
 appimages:
   - name: MQTT Explorer
     file: mqtt_explorer.appimage

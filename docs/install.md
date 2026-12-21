@@ -17,7 +17,7 @@ forge instead.
 The first run asks once for the machine-local values the enabled roles need
 ([docs/apply.md](apply.md#machine-local-values)).
 
-## laptop-old (Linux Mint)
+## laptop-acer-aspire-5750g (Linux Mint)
 
 1. **Live USB** — boot the Mint (Cinnamon) live USB and check Wi-Fi, audio and
    both GPUs (`inxi -G`).
@@ -53,31 +53,31 @@ the machine.
 5. **Wayland** — the login screen then offers *Cinnamon on Wayland* by default
    (`base_session`).
 
-## laptop-z50 (Linux Mint Cinnamon)
+## laptop-lenovo-z50-70 (Linux Mint Cinnamon)
 
 1. **Rescue stick** — boot [rescue-usb](../tools/rescue-usb/) with the Mint
    Cinnamon ISO on it, wired to the network.
-2. **Install** with [mint-install](../tools/mint-install/): host `laptop-z50`
+2. **Install** with [mint-install](../tools/mint-install/): host `laptop-lenovo-z50-70`
    and the daily user's account. Passphrase as for desktop-phenom-9850.
 3. **First boot** — type the passphrase at the machine, run the bootstrap for
-   `laptop-z50` over SSH, then `./scripts/apply.sh laptop-z50 -K`. **Reboot**:
+   `laptop-lenovo-z50-70` over SSH, then `./scripts/apply.sh laptop-lenovo-z50-70 -K`. **Reboot**:
    the dropbear initramfs takes effect only then.
 4. **Follow-ups**: the WireGuard configs; sign in to Synology Drive and Steam.
 
-## tablet-miix (Debian + Phosh)
+## tablet-lenovo-miix-2-8 (Debian + Phosh)
 
 Install the image [tablet-image](../tools/tablet-image/) builds; it gives the
 user passwordless sudo, so the first run is already `./scripts/apply.sh
-tablet-miix`.
+tablet-lenovo-miix-2-8`.
 
-## desktop-bazzite (Bazzite)
+## desktop-ryzen-5950x (Bazzite)
 
 1. **Install Bazzite (KDE)** on the NVMe system disk with the installer's
    encryption option (unlock: step 9); an installed system without it can be
    [encrypted in place](encrypt-in-place.md). Leave the HDDs and the Windows
    SSD untouched.
 2. **First boot** — run the bootstrap, then `./scripts/apply.sh
-   desktop-bazzite -K`. The playbook stops at its manual gates (Synology Drive
+   desktop-ryzen-5950x -K`. The playbook stops at its manual gates (Synology Drive
    sign-in and initial sync, Brave sync, Steam sign-in). **Reboot** — the Brave
    layer and the amdgpu kernel argument take effect only then — and run it once
    more.

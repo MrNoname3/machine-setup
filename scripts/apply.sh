@@ -6,11 +6,11 @@
 #   ./scripts/apply.sh <inventory-host> [extra ansible-playbook args...]
 #
 # Examples:
-#   ./scripts/apply.sh laptop-old                        # day-to-day (passwordless sudo)
-#   ./scripts/apply.sh laptop-old -K                     # first run: asks the sudo password
-#   ./scripts/apply.sh desktop-bazzite -e ansible_become=false
-#   ./scripts/apply.sh laptop-old --check --diff         # dry run
-#   ./scripts/apply.sh laptop-old --tags keyring         # just a tagged role
+#   ./scripts/apply.sh laptop-acer-aspire-5750g                        # day-to-day (passwordless sudo)
+#   ./scripts/apply.sh laptop-acer-aspire-5750g -K                     # first run: asks the sudo password
+#   ./scripts/apply.sh desktop-ryzen-5950x -e ansible_become=false
+#   ./scripts/apply.sh laptop-acer-aspire-5750g --check --diff         # dry run
+#   ./scripts/apply.sh laptop-acer-aspire-5750g --tags keyring         # just a tagged role
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

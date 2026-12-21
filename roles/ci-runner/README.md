@@ -44,7 +44,7 @@ runner needs inside the job container to run JavaScript actions, so a plain
 ./scripts/apply.sh <host> --tags ci-runner                   # install or update, restart on change
 ```
 
-It needs no root, so on `desktop-bazzite` add `-e ansible_become=false`. The
+It needs no root, so on `desktop-ryzen-5950x` add `-e ansible_become=false`. The
 forge's URL comes from `git_forge_url` or the git origin in `local.yml`
 (`ci_runner_gitea_url` overrides it). On a host that is not registered yet the
 run asks for a registration token: Gitea → Site Administration → Actions →

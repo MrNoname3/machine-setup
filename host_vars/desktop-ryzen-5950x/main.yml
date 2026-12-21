@@ -1,5 +1,6 @@
 ---
-# Per-host settings for desktop-bazzite (Bazzite / Fedora atomic, KDE Plasma).
+# Per-host settings for desktop-ryzen-5950x: a Ryzen 9 5950X desktop on an ASUS
+# ROG Strix B550-F with a Radeon RX 9070 XT (Bazzite / Fedora atomic, KDE Plasma).
 #
 # Onboarded incrementally by reverse-engineering the live system (rpm-ostree
 # layers, flatpak list, brew leaves, fstab, user services). Mint-centric role
@@ -27,7 +28,7 @@ roles_enabled:
   - storage         # encrypted data disks (storage_disks below; needs root)
   - journal         # cap the systemd journal and core dumps (needs root)
   - connectivity-check  # no captive-portal probe to Fedora (needs root)
-  - hostname        # static hostname below (needs root)
+  - hostname        # the inventory name as hostname (needs root)
   - system-services     # unused services from the image (below; needs root)
   - disk-health     # SMART watch, self-tests, btrfs scrub (needs root)
   - system-updates  # uupd retries while the machine is busy (needs root)
@@ -35,12 +36,8 @@ roles_enabled:
   - system-disk     # TRIM + dm-crypt options of the system SSD (needs root)
   - firewall        # firewalld: LAN-only services (below; needs root)
 
-# The image sets no static hostname, so without this the host takes the name
-# the router's DNS holds for its address.
-system_hostname: bazzite
-
 # primary_user defaults to the running user (group_vars/all.yml); override in
-# host_vars/desktop-bazzite/local.yml if it ever differs.
+# host_vars/desktop-ryzen-5950x/local.yml if it ever differs.
 
 # Directory holding the IoT/device SSH private keys (OneDrive-synced).
 # The keyring role generates a matching .pub next to every private key here.

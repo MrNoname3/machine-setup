@@ -4,9 +4,9 @@
 # One-liner (interactive host menu; run as your normal user, NOT root):
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)"
 # Non-interactive (pick the host up front):
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)" -- laptop-old
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)" -- laptop-acer-aspire-5750g
 # From a branch, with extra arguments for scripts/apply.sh (here a dry run):
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)" -- --branch my-branch laptop-old --check --diff
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/MrNoname3/machine-setup/main/bootstrap.sh)" -- --branch my-branch laptop-acer-aspire-5750g --check --diff
 #
 # NB the `bash -c "$(curl ...)"` form (not `curl | bash`) keeps stdin attached
 # to the terminal so the menu below can actually prompt.
@@ -141,17 +141,17 @@ if grep -qx "$(hostname)" < <(printf '%s\n' "${HOSTS[@]}"); then
   DEFAULT=$(hostname)
 else
   case "${OS_FAMILY}" in
-    bazzite) DEFAULT=desktop-bazzite ;;
+    bazzite) DEFAULT=desktop-ryzen-5950x ;;
     debian)
       # Mint on a Phenom 9850 is that desktop, other Mint the laptop; plain
       # Debian is the tablet image's system.
       case "${ID:-}" in
-        debian) DEFAULT=tablet-miix ;;
+        debian) DEFAULT=tablet-lenovo-miix-2-8 ;;
         *)
           if grep -q "Phenom(tm) 9850" /proc/cpuinfo; then
             DEFAULT=desktop-phenom-9850
           else
-            DEFAULT=laptop-old
+            DEFAULT=laptop-acer-aspire-5750g
           fi
           ;;
       esac
@@ -196,7 +196,7 @@ if [[ "${TARGET}" != main ]]; then
 fi
 case "${OS_FAMILY}" in
   bazzite)
-    echo "    ./scripts/apply.sh ${HOST:-desktop-bazzite} -e ansible_become=false"
+    echo "    ./scripts/apply.sh ${HOST:-desktop-ryzen-5950x} -e ansible_become=false"
     echo "    # use -K instead of '-e ansible_become=false' when a task needs root (e.g. flatpak install)"
     ;;
   *)

@@ -1,7 +1,7 @@
 ---
 # AppImages managed through Gear Lever (it.mijorus.gearlever — installed by the
 # flatpaks role). Empty default = the role is a no-op unless the host defines
-# its list; see host_vars/desktop-bazzite/main.yml for the entry schema.
+# its list; see host_vars/desktop-ryzen-5950x/main.yml for the entry schema.
 appimages: []
 
 # Where Gear Lever keeps integrated AppImages. '~/AppImages' is its built-in

@@ -4,7 +4,7 @@
 # true, because these binaries are hundreds of MB each (~1.5 GB for the current
 # set) and a day-to-day run has no business downloading them.
 #
-#   ./scripts/apply.sh desktop-bazzite --tags appimages \
+#   ./scripts/apply.sh desktop-ryzen-5950x --tags appimages \
 #     -e ansible_become=false -e appimages_install_missing=true
 #
 # Presence is decided by the app NAME Gear Lever reports, never by the file name:

@@ -43,7 +43,7 @@ The stack runs where the host's `roles_enabled` lists `ai-stack`; the role
 needs no root:
 
 ```bash
-./scripts/apply.sh <host> --tags ai-stack    # desktop-bazzite: add -e ansible_become=false
+./scripts/apply.sh <host> --tags ai-stack    # desktop-ryzen-5950x: add -e ansible_become=false
 ```
 
 nginx refuses everything until a client has a key. The role creates one

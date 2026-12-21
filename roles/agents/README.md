@@ -7,7 +7,7 @@ of [ai-stack](../ai-stack/README.md), whose opencode config is for the local
 models only.
 
 ```bash
-./scripts/apply.sh <host> --tags agents    # desktop-bazzite: add -e ansible_become=false
+./scripts/apply.sh <host> --tags agents    # desktop-ryzen-5950x: add -e ansible_become=false
 ```
 
 ## Skills

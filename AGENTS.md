@@ -117,7 +117,7 @@ the repository than the existing ones.
 VS Code flatpak runs `scripts/check.sh` and `scripts/apply.sh` on the host
 (`flatpak-spawn --host --directory="$PWD" …`): the `.venv` is built with the
 host's Python. On
-`desktop-bazzite` bring any hand-made difference the dry run shows into the
+`desktop-ryzen-5950x` bring any hand-made difference the dry run shows into the
 repository before a full run. The password dialog is
 `--become-password-file scripts/sudo-askpass.sh`, or `pkexec` for a single
 command.
@@ -138,7 +138,7 @@ AI-written code in nouveau.
   sit at before a step that waits for them (a password dialog, a LUKS
   passphrase after a reboot).
 - **Before a reboot**, say in one line what the screen will show and what the
-  user has to do. Ask the user to boot a live system on `laptop-old`.
+  user has to do. Ask the user to boot a live system on `laptop-acer-aspire-5750g`.
 - **Testing Brave** with another `--user-data-dir` needs its own
   `XDG_DATA_HOME` too, or it overwrites the user's web-app launchers.
 - **On a GPU test** a decoded picture is compared with the frame a reference
