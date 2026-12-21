@@ -9,12 +9,21 @@ checkout bootstraps for itself and runs the playbook locally for that host.
 | Host | Day to day | When root is needed |
 |---|---|---|
 | Mint hosts | `apply.sh <host>` (the playbook sets up passwordless sudo) | first run: `-K` |
+| `desktop-phenom-9850` | sudo asks for the password (`base_sudo_nopasswd: false`): every run takes it once | always |
 | `tablet-lenovo-miix-2-8` | `apply.sh tablet-lenovo-miix-2-8` (the image gives passwordless sudo) | — |
 | `desktop-ryzen-5950x` | `-e ansible_become=false` (no passwordless sudo) | `-K`; `graphics` and `storage` always need it, `storage` skips itself without root |
 
 Without a terminal (an IDE, an agent) `--become-password-file
 scripts/sudo-askpass.sh` asks the sudo password in a desktop dialog instead
 of `-K`.
+
+From another machine, the dialog opens where you sit and the password reaches
+the host over SSH, on a file descriptor of its own, never in a file:
+
+```sh
+scripts/sudo-askpass.sh HOST | ssh HOST 'exec 3<&0 </dev/null; cd ~/Projects/machine-setup &&
+  ./scripts/apply.sh HOST --become-password-file /dev/fd/3'
+```
 
 ## Dry run and single roles
 

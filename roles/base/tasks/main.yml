@@ -11,6 +11,13 @@
     content: "{{ primary_user }} ALL=(ALL) NOPASSWD:ALL\n"
     mode: "0440"
     validate: "visudo -cf %s"
+  when: base_sudo_nopasswd | bool
+
+- name: Sudo asks the primary user for the password
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/90-{{ primary_user }}-nopasswd"
+    state: absent
+  when: not (base_sudo_nopasswd | bool)
 
 # Only ever pull hard dependencies -- never Recommends/Suggests -- so installs
 # stay minimal and no surprise packages tag along (this is what pulled docker.io

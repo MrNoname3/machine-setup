@@ -1,5 +1,9 @@
 ---
 # Packages to install and to remove (apt); set per host.
+# The primary user runs sudo without a password; false makes sudo ask for it,
+# and every playbook run then needs -K or --become-password-file.
+base_sudo_nopasswd: true
+
 packages_present: []
 packages_absent: []
 

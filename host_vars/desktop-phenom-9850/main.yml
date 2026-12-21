@@ -52,6 +52,10 @@ base_panel_launchers:
   - steam.desktop
   - net.lutris.Lutris.desktop:flatpak
 
+# sudo asks for the password, as the machine is reached from afar; a run takes
+# it once (docs/apply.md).
+base_sudo_nopasswd: false
+
 # The key the ssh-access and luks-unlock roles authorize for primary_user.
 ssh_authorized_key_file: desktop-phenom-9850.pub
 
