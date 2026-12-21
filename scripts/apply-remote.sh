@@ -28,4 +28,6 @@ cd ~/Projects/machine-setup
 ./scripts/apply.sh "$@" --become-password-file "${fifo}"
 SH
 )
+# The command line is built here on purpose, quoted for the remote shell.
+# shellcheck disable=SC2029
 scripts/sudo-askpass.sh "${host}" | ssh "${host}" "bash -c $(printf '%q' "${remote}") apply-remote $(printf '%q ' "${host}" "$@")"
