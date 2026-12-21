@@ -35,7 +35,7 @@ The first run asks once for the machine-local values the enabled roles need
 The BIOS boots from the internal disk; booting a live system needs someone at
 the machine.
 
-## desktop-phenom (Linux Mint Cinnamon)
+## desktop-phenom-9850 (Linux Mint Cinnamon)
 
 1. **Live USB** — the board boots legacy BIOS only, so boot the live USB in
    BIOS mode. Check the network, audio and the NVIDIA card (`inxi -G`).
@@ -44,8 +44,8 @@ the machine.
    Europe/Budapest; *Erase disk and install*, *Encrypt the new installation*.
    The passphrase is the primary unlock, **never stored anywhere**; add a
    generated fallback to a second key slot and keep it in KeePassXC.
-3. **First boot** — run the bootstrap (it suggests `desktop-phenom` on a
-   Phenom CPU), then `./scripts/apply.sh desktop-phenom -K`. **Reboot**: the
+3. **First boot** — run the bootstrap (it suggests `desktop-phenom-9850` on a
+   Phenom 9850), then `./scripts/apply.sh desktop-phenom-9850 -K`. **Reboot**: the
    GPU driver and the dropbear initramfs take effect only then.
 4. **Follow-ups**: the WireGuard configs, KeePassXC
    ([keyring](../roles/keyring/README.md)); remote unlock:
@@ -58,7 +58,7 @@ the machine.
 1. **Rescue stick** — boot [rescue-usb](../tools/rescue-usb/) with the Mint
    Cinnamon ISO on it, wired to the network.
 2. **Install** with [mint-install](../tools/mint-install/): host `laptop-z50`
-   and the daily user's account. Passphrase as for desktop-phenom.
+   and the daily user's account. Passphrase as for desktop-phenom-9850.
 3. **First boot** — type the passphrase at the machine, run the bootstrap for
    `laptop-z50` over SSH, then `./scripts/apply.sh laptop-z50 -K`. **Reboot**:
    the dropbear initramfs takes effect only then.

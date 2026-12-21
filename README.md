@@ -22,7 +22,7 @@ steps around it are written down in [docs/install.md](docs/install.md).
 | Host | Machine | OS |
 |---|---|---|
 | `desktop-bazzite` | main desktop, Radeon RX 9070 XT | Bazzite (KDE, rpm-ostree) |
-| `desktop-phenom` | Phenom X4 desktop, legacy BIOS, NVIDIA card | Linux Mint Cinnamon |
+| `desktop-phenom-9850` | Phenom X4 9850 desktop, legacy BIOS, NVIDIA card | Linux Mint Cinnamon |
 | `laptop-old` | Sandy Bridge laptop, GT 520M Optimus | Linux Mint Cinnamon |
 | `laptop-z50` | Lenovo Z50, 840M Optimus | Linux Mint Cinnamon |
 | `tablet-miix` | Lenovo Miix 2 8 | Debian 13 + Phosh, from [tools/tablet-image](tools/tablet-image/) |

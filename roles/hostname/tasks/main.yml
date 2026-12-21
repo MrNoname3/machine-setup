@@ -20,3 +20,14 @@
     name: "{{ system_hostname }}"
     use: systemd
   when: hostname_uid.stdout == "0"
+
+# Debian's installer resolves the hostname through a 127.0.1.1 line; left on
+# the old name, sudo warns that it cannot resolve the host.
+- name: Point /etc/hosts' 127.0.1.1 line at the hostname
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1\t{{ system_hostname }}"
+  when:
+    - hostname_uid.stdout == "0"
+    - ansible_facts['os_family'] == "Debian"
