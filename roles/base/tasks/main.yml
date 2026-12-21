@@ -13,11 +13,25 @@
     validate: "visudo -cf %s"
   when: base_sudo_nopasswd | bool
 
-- name: Sudo asks the primary user for the password
-  ansible.builtin.file:
-    path: "/etc/sudoers.d/90-{{ primary_user }}-nopasswd"
-    state: absent
+- name: Make sudo ask the primary user for the password
   when: not (base_sudo_nopasswd | bool)
+  block:
+    - name: Read the primary user's password entry
+      ansible.builtin.getent:
+        database: shadow
+        key: "{{ primary_user }}"
+
+    # Without a password, removing the rule would leave nobody with sudo.
+    - name: Require a password on the primary user
+      ansible.builtin.assert:
+        that: ansible_facts['getent_shadow'][primary_user][0] is match('\$')
+        fail_msg: "{{ primary_user }} has no password; set one with passwd first."
+        quiet: true
+
+    - name: Remove the passwordless sudo rule
+      ansible.builtin.file:
+        path: "/etc/sudoers.d/90-{{ primary_user }}-nopasswd"
+        state: absent
 
 # Only ever pull hard dependencies -- never Recommends/Suggests -- so installs
 # stay minimal and no surprise packages tag along (this is what pulled docker.io

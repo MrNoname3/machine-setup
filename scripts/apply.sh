@@ -6,8 +6,8 @@
 #   ./scripts/apply.sh <inventory-host> [extra ansible-playbook args...]
 #
 # Examples:
-#   ./scripts/apply.sh laptop-acer-aspire-5750g                        # day-to-day (passwordless sudo)
-#   ./scripts/apply.sh laptop-acer-aspire-5750g -K                     # first run: asks the sudo password
+#   ./scripts/apply.sh laptop-acer-aspire-5750g                        # day-to-day
+#   ./scripts/apply.sh laptop-acer-aspire-5750g -K                     # sudo password on the terminal
 #   ./scripts/apply.sh desktop-ryzen-5950x -e ansible_become=false
 #   ./scripts/apply.sh laptop-acer-aspire-5750g --check --diff         # dry run
 #   ./scripts/apply.sh laptop-acer-aspire-5750g --tags keyring         # just a tagged role
@@ -19,4 +19,15 @@ HOST="$1"; shift
 
 ./scripts/ensure-venv.sh
 export ANSIBLE_COLLECTIONS_PATH="${PWD}/.ansible/collections"
-exec .venv/bin/ansible-playbook -c local -l "${HOST}" "$@" site.yml
+
+# When sudo wants a password and the arguments do not say how to give it, ask
+# in a desktop dialog (scripts/sudo-askpass.sh).
+args=()
+if [[ " $* " != *" -K "* && " $* " != *" --ask-become-pass "* && " $* " != *" --become-password-file"* \
+      && " $* " != *"ansible_become=false"* ]] \
+   && [[ -n "${WAYLAND_DISPLAY:-${DISPLAY:-}}" ]] && ! sudo -n true 2>/dev/null; then
+  args+=(--become-password-file scripts/sudo-askpass.sh)
+  export SUDO_ASKPASS_HOST="${HOST}"
+fi
+
+exec .venv/bin/ansible-playbook -c local -l "${HOST}" "${args[@]}" "$@" site.yml
