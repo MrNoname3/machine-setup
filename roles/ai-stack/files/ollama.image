@@ -2,4 +2,4 @@
 # proposes a new version as a pull request, the single update path:
 # AutoUpdate=registry would move the service out from under the pin.
 [Image]
-Image=docker.io/ollama/ollama:0.40.24
+Image=docker.io/ollama/ollama:0.40.25
