@@ -62,6 +62,13 @@
         "docker.io/library/node"
       ],
       "allowedVersions": "<25"
+    },
+    {
+      "description": "Temporary: ollama is merged by hand until a release works with Muse Glimmer (roles/ai-stack/README.md)",
+      "matchPackageNames": [
+        "docker.io/ollama/ollama"
+      ],
+      "automerge": false
     }
   ]
 }
