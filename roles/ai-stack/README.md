@@ -236,7 +236,7 @@ model on this card.
 | Name | What | Context |
 |---|---|---|
 | `gpt-oss:20b-harmony-128k` | the default LLM for opencode and the agents | 131072 |
-| `qwen3-coder:30b-128k` | alternative in opencode; stronger at grounding in files | 131072 |
+| `muse-glimmer-uncensored:30b-128k` | alternative in opencode; stronger, slower | 131072 |
 | `gemma4:12b-it-q8_0` | images ([The vision model](#the-vision-model)) | 65536 |
 | `nimble`, `clef-flash` | [decision models](#decision-models) | their own |
 
@@ -269,13 +269,30 @@ the default effort (the task is cheap). The `reverse-engineer` agent runs at
 exhausts opencode's step budget before it exports, leaving no file; medium
 reasons enough to name functions well and still finishes the tool loop.
 
-`qwen3-coder:30b-128k` (`FROM qwen3-coder:30b`, a non-thinking 30B MoE, also
-100% on the GPU at 15 GB) is the alternative to pick in opencode for chat that
-must stay grounded in the files; it has no reasoning effort to set. It also
-reverse-engineers well, so the `reverse-engineer-qwen` agent is the same
-workflow on qwen rather than gpt-oss — pick whichever drives a given binary
-better. Very occasionally qwen emits a tool call the gateway does not parse, so
-a run may misfire and need repeating.
+**`muse-glimmer-uncensored:30b-128k`** is the slower, stronger alternative to
+pick in opencode: better than gpt-oss at code, multi-step edits and Hungarian,
+at about a third of its speed. It is a dense 28B, but its sliding-window
+attention keeps the cache small, so the 12 GB IQ3_S quant sits 100% on the GPU
+at this context; IQ4_XS does not fit. The `reverse-engineer-glimmer` agent is
+the `reverse-engineer` workflow on this model.
+
+ollama's own `hf.co/…` pull fails on this repository, so import the file:
+
+```bash
+f=Muse-Glimmer-1.5-30B-Uncensored-IQ3_S.gguf
+curl -L -o containers/ollama/data/$f \
+  https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/main/$f
+podman exec ollama sh -c "printf 'FROM /root/.ollama/$f\nRENDERER glimmer\nPARSER glimmer\nPARAMETER temperature 1\nPARAMETER top_k 64\nPARAMETER top_p 0.95\nPARAMETER num_ctx 131072\n' \
+  > /tmp/Modelfile && ollama create muse-glimmer-uncensored:30b-128k -f /tmp/Modelfile"
+rm containers/ollama/data/$f
+```
+
+- **Reasoning strength** is a number: a system message with
+  `Reasoning strength: 256.` makes it think longer. Without one it runs at 32,
+  and `reasoning_effort` has no effect.
+- **ollama 0.40.25 breaks it**: with the `q8_0` KV cache its output turns into
+  one repeated letter until the model is reloaded. Before merging an
+  ollama update, hold a long conversation with this model on the new version.
 
 ### The vision model
 

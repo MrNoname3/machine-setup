@@ -39,7 +39,7 @@ opencode run --agent reverse-engineer --auto --archived \
 - If the background opencode service is wedged (an error about a missing
   directory), add `--standalone` to run a fresh private server.
 - Two drivers exist for the same workflow: `reverse-engineer` (gpt-oss) and
-  `reverse-engineer-qwen` (qwen3-coder). If one names a binary's functions
+  `reverse-engineer-glimmer` (Muse Glimmer). If one names a binary's functions
   poorly, try the other.
 
 ## Call the tools directly (fine control)
