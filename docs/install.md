@@ -64,6 +64,19 @@ the machine.
    the dropbear initramfs takes effect only then.
 4. **Follow-ups**: the WireGuard configs; sign in to Synology Drive and Steam.
 
+## desktop-phenom-9500 (Linux Mint Cinnamon)
+
+1. **Rescue stick** — boot [rescue-usb](../tools/rescue-usb/) in BIOS mode with
+   the Mint Cinnamon ISO on it, wired to the network.
+2. **Install** with [mint-install](../tools/mint-install/): host `desktop-phenom-9500`
+   and the daily user's account. Passphrase as for desktop-phenom-9850.
+3. **First boot** — type the passphrase at the machine, run the bootstrap (it
+   suggests `desktop-phenom-9500` on a Phenom 9500), then
+   `./scripts/apply.sh desktop-phenom-9500 -K`. **Reboot**: the patched
+   nouveau, the video firmware and the dropbear initramfs take effect only then.
+4. **Follow-ups**: the Jellyfin web app in `local.yml` (`brave_web_apps`,
+   `base_panel_launchers`); pair Steam Link with the desktop's Steam.
+
 ## tablet-lenovo-miix-2-8 (Debian + Phosh)
 
 Install the image [tablet-image](../tools/tablet-image/) builds; it gives the

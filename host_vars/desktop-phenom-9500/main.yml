@@ -1,0 +1,138 @@
+---
+# Per-host settings for desktop-phenom-9500: a Phenom X4 9500 on an ASUS
+# M3N78 PRO with a GeForce 9800 GT on nouveau (the nouveau_tesla group),
+# running Linux Mint with Cinnamon on LUKS and btrfs (tools/mint-install).
+# A media PC by the TV: Jellyfin, Steam Link and a browser, with remote
+# maintenance; no games, no file sync, no VPN, no development tools.
+#
+# Machine-local values (ssh_port, the Jellyfin web app) live in local.yml next
+# to this file — untracked by git (see the pre_tasks in site.yml).
+
+# Roles to apply on this host (the "switch" for site.yml).
+roles_enabled:
+  - base
+  - hostname       # the inventory name as hostname (needs root)
+  - ssh-access
+  - brave
+  - flatpaks       # Steam Link (flatpak_apps below)
+  - luks-unlock
+  - graphics       # patched nouveau and the video firmware (nouveau_tesla)
+  - patched-debs   # Mesa and Xwayland with the local patches (nouveau_tesla)
+  - firewall
+  - journal        # cap the systemd journal and core dumps
+  - zram           # swap compressed in memory, before the disk swap
+  - system-disk    # dm-crypt options of the system SSD
+  - disk-health    # SMART watch, self-tests, btrfs scrub
+  - system-updates # automatic upgrades, Timeshift snapshot before each
+  - etckeeper
+
+base_session: cinnamon-wayland
+
+# Tray applets with nothing to do here: no Evolution or other calendar client;
+# Cinnamon shows the print notifications itself; Update Manager's own
+# automation installs the packages, and the system-updates role's timers the
+# Flatpaks and Cinnamon spices.
+base_autostart_hidden:
+  - org.gnome.Evolution-alarm-notify
+  - mintreport
+  - mintupdate
+  - print-applet
+  - cinnamon-settings-daemon-wacom   # no Wacom tablet
+  - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
+
+base_units_disabled:
+  - motd-news.timer             # news for the terminal's login message
+
+# The Jellyfin web app's launcher is added in local.yml, as its ID comes from
+# the server's address.
+base_panel_launchers:
+  - brave-browser.desktop
+  - nemo.desktop
+  - com.valvesoftware.SteamLink.desktop:flatpak
+
+# The Brave profile stays on its own: no sync chain to wait for.
+brave_sync_gate: false
+
+ssh_authorized_key_file: desktop-phenom-9500.pub
+
+packages_present:
+  - git
+  - python3-venv                 # repo-local toolchain (scripts/ensure-venv.sh)
+  - htop
+  - celluloid                    # video and music player (base role makes it the default)
+  - kate                         # the default text editor (base role)
+  - breeze                       # Breeze widget style for Kate (base role sets it)
+  - numlockx                     # turn NumLock on at the LightDM greeter / boot
+  - yaru-theme-icon              # Yaru cursor set (base role selects it via dconf)
+  - flatpak                      # the flatpaks role (Mint ships it; listed for clarity)
+
+packages_absent:
+  - ansible
+  - ansible-core
+  - firefox
+  - firefox-locale-en
+  - thunderbird
+  - thunderbird-locale-en
+  - thunderbird-locale-en-us
+  - vlc                         # Celluloid plays video and music
+  - hypnotix                    # Mint IPTV/TV player
+  - warpinator                  # Mint LAN file transfer
+  - rhythmbox                   # music player (Celluloid covers it)
+  - rhythmbox-data
+  - rhythmbox-plugins
+  - rhythmbox-plugin-tray-icon
+  - sticky                      # sticky notes
+  - onboard
+  - onboard-common
+  - orca
+  - brltty
+  - xbrlapi
+  - mousetweaks
+  - gnome-calendar
+  - neofetch                    # cosmetic system-info printer
+  - thingy                      # Mint document manager
+  - mintchat                    # Mint community chat integration
+  - ideviceinstaller
+  - ifuse
+  - mintwelcome
+  - gucharmap
+  - telnet
+  - inetutils-telnet
+  - ftp
+  - tnftp
+  - rdate
+  - xed
+  - xed-dbg
+  - fingwit
+  - libpam-fingwit
+  - fprintd
+  - libpam-fprintd
+  - casper                      # live-ISO boot only
+  - cups-browsed                # network printer browsing; no printer here
+  - modemmanager                # no WWAN modem, and it grabs USB-serial ports
+  - touchegg                    # Cinnamon gestures are disabled and there is no touchegg config
+  - fwupd                       # firmware updates; LVFS has none for this hardware
+  - rsyslog                     # writes every journald message again to /var/log
+  - plocate                     # the daily locate index
+  - kerneloops                  # Ubuntu's kernel crash reporter
+  - network-manager-config-connectivity-ubuntu  # NM's 5-minute internet check; Brave finds a captive portal itself
+  - papirus-icon-theme          # unused icon theme (Mint-Y-Sand is the one set)
+  - ibus                        # Cinnamon starts it whenever it is installed (base_input_method: none)
+  - ecryptfs-utils
+  - libecryptfs1
+
+flatpak_apps:
+  - com.valvesoftware.SteamLink  # streams games from the desktop's Steam
+  - com.github.tchx84.Flatseal   # flatpak permissions
+
+# Remote LUKS unlock (dropbear) uses ip=dhcp; the address is pinned by a DHCP
+# reservation on the router (external dependency, not captured in this repo).
+
+# --- Machine-local values (see local.yml) ---
+# ssh_port                      hardened SSH port
+# brave_web_apps                the NAS's Jellyfin web app
+# base_panel_launchers          the list above plus the web app's launcher
+
+# A 4 GB swap file behind zram, so a few more browser windows slow the
+# machine down rather than wake the OOM killer (zram role).
+zram_disk_swap_size: 4g

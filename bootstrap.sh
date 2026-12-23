@@ -143,13 +143,15 @@ else
   case "${OS_FAMILY}" in
     bazzite) DEFAULT=desktop-ryzen-5950x ;;
     debian)
-      # Mint on a Phenom 9850 is that desktop, other Mint the laptop; plain
-      # Debian is the tablet image's system.
+      # Mint on a Phenom is the desktop of that CPU, other Mint the laptop;
+      # plain Debian is the tablet image's system.
       case "${ID:-}" in
         debian) DEFAULT=tablet-lenovo-miix-2-8 ;;
         *)
           if grep -q "Phenom(tm) 9850" /proc/cpuinfo; then
             DEFAULT=desktop-phenom-9850
+          elif grep -q "Phenom(tm) 9500" /proc/cpuinfo; then
+            DEFAULT=desktop-phenom-9500
           else
             DEFAULT=laptop-acer-aspire-5750g
           fi
