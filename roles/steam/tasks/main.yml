@@ -1,6 +1,7 @@
 ---
 # steam role: install Steam (needs i386 multiarch, already enabled) and
-# autostart it minimised to the tray on login, with steam_environment set.
+# autostart it minimised to the tray on login (steam_autostart), with
+# steam_environment set.
 
 - name: Install Steam
   ansible.builtin.apt:
@@ -32,7 +33,16 @@
       X-GNOME-Autostart-enabled=true
       Hidden=false
   become: false
-  when: ansible_facts['os_family'] == "Debian"
+  when:
+    - steam_autostart
+    - ansible_facts['os_family'] == "Debian"
+
+- name: Leave Steam out of the login
+  ansible.builtin.file:
+    path: "/home/{{ primary_user }}/.config/autostart/steam.desktop"
+    state: absent
+  become: false
+  when: not steam_autostart
 
 - name: Start Steam with its environment
   become: false
@@ -80,7 +90,9 @@
       Categories=Network;FileTransfer;Game;
       Terminal=false
   become: false
-  when: ansible_facts['os_family'] != "Debian"
+  when:
+    - steam_autostart
+    - ansible_facts['os_family'] != "Debian"
 
 # ProtonPlus is a GTK4/libadwaita app; on the laptop's old iGPU the default
 # NGL renderer stutters, and the old GL renderer measurably helps (the rest of

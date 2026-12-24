@@ -103,6 +103,9 @@ brave_local_state_prefs_extra:
 # so it runs under emulation.
 vscode_claude_x86emu: true
 
+# Steam starts only when opened.
+steam_autostart: false
+
 # Packages the base role installs.
 packages_present:
   - git
