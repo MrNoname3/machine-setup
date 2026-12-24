@@ -73,6 +73,15 @@ image without OTA keeps its flash code in a second file (`0x10000.bin`), which
 is raw: `Xtensa:LE:32:default`, base `0x40210000`; its constants then show as
 `DAT_…` rather than by value.
 
+## Static libraries
+
+`open_binary` takes an object file, not an `.a` archive. Merge the archive into
+one object with its own toolchain first, which keeps every symbol and shows
+calls between its members by name:
+`<target>-ld -r --whole-archive -o lib.o lib.a` (`xtensa-lx106-elf-ld` for the
+ESP8266 SDK's). Addresses are then Ghidra's own, and a function named under
+"Unable to disassemble EXTERNAL block" is one the library only calls.
+
 ## What it is good and bad at
 
 opencode's local 20B model reads and annotates decompiled code reliably. It is **weak
