@@ -23,6 +23,8 @@ base_panel_launchers: []
 # Nemo's sidebar bookmarks as GTK bookmark lines ("<file URI> <label>"); empty
 # leaves the bookmarks alone.
 base_gtk_bookmarks: []
+# A host's own bookmarks, after those of its group.
+base_gtk_bookmarks_extra: []
 
 # The panel clock's format (GLib date format, %n for a second line); empty
 # keeps Cinnamon's default.

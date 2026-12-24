@@ -260,13 +260,17 @@ system_disk_luks_options:
   - discard
   - no-write-workqueue
 
-# The 80 GB HDD (storage role; bootstrap in roles/storage/README.md).
+# The 80 GB HDD (storage role; bootstrap in roles/storage/README.md). Cinnamon's
+# panel offers every mount it can unmount as a removable drive, so the disk is
+# hidden there and in Nemo's devices, and has a bookmark instead.
 storage_disks:
   - name: data
     device: PARTLABEL=data-crypt
     mountpoint: /mnt/data
     fstype: btrfs
-    opts: noatime,compress=zstd:3,autodefrag,nofail,nosuid,nodev,x-gvfs-show,x-gvfs-name=Data
+    opts: noatime,compress=zstd:3,autodefrag,nofail,nosuid,nodev,x-gvfs-hide
+base_gtk_bookmarks_extra:
+  - "file:///mnt/data Data"
 
 # --- Machine-local values (see local.yml) ---
 # ssh_port                      hardened SSH port

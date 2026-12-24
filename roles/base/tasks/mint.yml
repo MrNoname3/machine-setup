@@ -197,10 +197,10 @@
 - name: Set the file manager's bookmarks
   ansible.builtin.copy:
     dest: "/home/{{ primary_user }}/.config/gtk-3.0/bookmarks"
-    content: "{{ base_gtk_bookmarks | join('\n') }}\n"
+    content: "{{ (base_gtk_bookmarks + base_gtk_bookmarks_extra) | join('\n') }}\n"
     mode: "{{ user_config_mode | default('0644') }}"
   become: false
-  when: base_gtk_bookmarks | length > 0
+  when: (base_gtk_bookmarks + base_gtk_bookmarks_extra) | length > 0
 
 - name: Install trash-cli
   ansible.builtin.apt:
