@@ -60,14 +60,13 @@ base_sudo_nopasswd: false
 ssh_authorized_key_file: desktop-phenom-9850.pub
 
 # Tray applets and services with nothing to do here: no Evolution or other
-# calendar client, no Bluetooth adapter, no printer, no Wacom tablet; Update
-# Manager's own automation installs the packages, and the system-updates role's
-# timers the Flatpaks and Cinnamon spices.
+# calendar client, no printer, no Wacom tablet; Update Manager's own automation
+# installs the packages, and the system-updates role's timers the Flatpaks and
+# Cinnamon spices.
 base_autostart_hidden:
   - org.gnome.Evolution-alarm-notify
   - mintreport
   - mintupdate
-  - blueman
   - print-applet
   - cinnamon-settings-daemon-wacom
   - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
