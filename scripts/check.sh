@@ -13,7 +13,7 @@
 # in .secret-allow, and private patterns (own domains, real MACs, ...) in the
 # untracked .secret-patterns.local. This repository's own steps lint the
 # Python scripts that have no .py, render the CI runner's config with and
-# without limits, and run the iwlwifi-akm-patch tests.
+# without limits, and run the iwlwifi-akm-patch and ai-re tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/gate.sh
@@ -53,6 +53,10 @@ echo "OK"
 
 step "iwlwifi-akm-patch tests"
 python3 -I -m unittest discover -s tools/iwlwifi-akm-patch -p 'test_*.py'
+echo "OK"
+
+step "ai-re tests"
+python3 -I -m unittest discover -s roles/ai-stack/tests -p 'test_*.py'
 echo "OK"
 
 gate_done

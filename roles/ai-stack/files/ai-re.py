@@ -14,6 +14,9 @@ dependencies, so it needs nothing installed on the host.
 Ghidra is found in this order: $AI_RE_HEADLESS (a full analyzeHeadless command),
 then analyzeHeadless on PATH, then the org.ghidra_sre.Ghidra flatpak. The cache
 lives under $XDG_CACHE_HOME/ai-re (regenerable; safe to delete).
+
+Ghidra has the Xtensa processor but no loader for ESP8266 images, so those are
+rewritten as an ELF first (esp8266_elf).
 """
 import hashlib
 import json
@@ -21,6 +24,7 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -53,6 +57,7 @@ LIST_CAP = 40              # functions returned by list_functions
 DUMPALL_JAVA = r"""
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.DecompInterface;
+import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
@@ -64,6 +69,11 @@ public class DumpAll extends GhidraScript {
             + " entry=" + currentProgram.getMinAddress()
             + " name=" + currentProgram.getName());
         DecompInterface d = new DecompInterface();
+        // The program's own options put a constant read from read-only memory
+        // into the code; Xtensa loads nearly every constant that way.
+        DecompileOptions options = new DecompileOptions();
+        options.grabFromProgram(currentProgram);
+        d.setOptions(options);
         d.openProgram(currentProgram);
         FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
         int n = 0;
@@ -109,6 +119,88 @@ def headless_cmd() -> list[str]:
             "--command=/app/lib/ghidra/support/analyzeHeadless", app]
 
 
+# --------------------------------------------------------------------------- #
+# ESP8266 images
+# --------------------------------------------------------------------------- #
+# Where an ESP8266 segment may load, with the ELF flags (R=4, W=2, X=1) of each
+# region. Instruction RAM counts as read-only: it holds code and its constants,
+# which are shown by value only then. An ESP32 image has the same magic but other
+# addresses.
+ESP8266_REGIONS = (
+    (0x3FFE8000, 0x40000000, 6),     # data RAM
+    (0x40100000, 0x40110000, 5),     # instruction RAM
+    (0x40200000, 0x40300000, 5),     # memory-mapped flash
+)
+ESP8266_FLASH = 0x40200000
+Segment = tuple[int, int, bytes]     # load address, ELF flags, content
+
+
+def esp8266_region(addr: int, size: int) -> int | None:
+    """The ELF flags for a segment, or None where the chip has no memory."""
+    for start, end, flags in ESP8266_REGIONS:
+        if start <= addr and addr + size <= end:
+            return flags
+    return None
+
+
+def esp8266_segments(data: bytes, at: int) -> tuple[int, list[Segment]] | None:
+    """The entry point and segments of the image at an offset, or None if there
+    is no ESP8266 image there."""
+    segments: list[Segment] = []
+    if data[at:at + 2] == b"\xea\x04":
+        # Version 2 (the SDK's OTA slots): the flash code comes first, without
+        # an address, as it runs from where it is stored. A slot saved on its
+        # own is taken for the first one, which is at 0x1000.
+        if len(data) < at + 16:
+            return None
+        size = struct.unpack_from("<I", data, at + 12)[0]
+        where = ESP8266_FLASH + (at or 0x1000) + 16
+        code = data[at + 16:at + 16 + size]
+        if len(code) != size or esp8266_region(where, size) is None:
+            return None
+        segments.append((where, 5, code))
+        at += 16 + size
+    if len(data) < at + 8 or data[at] != 0xE9:
+        return None
+    count = data[at + 1]
+    entry = struct.unpack_from("<I", data, at + 4)[0]
+    # The RTOS SDK's images have 16 more header bytes, as an ESP32's do.
+    for pos in (at + 8, at + 24):
+        found: list[Segment] = []
+        for _ in range(count):
+            if len(data) < pos + 8:
+                break
+            addr, size = struct.unpack_from("<II", data, pos)
+            flags = esp8266_region(addr, size)
+            if flags is None or pos + 8 + size > len(data):
+                break
+            found.append((addr, flags, data[pos + 8:pos + 8 + size]))
+            pos += 8 + size
+        if count and len(found) == count:
+            return entry, segments + found
+    return None
+
+
+def esp8266_elf(data: bytes) -> bytes | None:
+    """An ESP8266 firmware image or flash dump as an Xtensa ELF, or None if it
+    is not one. A boot loader at 0 is passed over for the application at
+    0x1000."""
+    image = esp8266_segments(data, 0x1000) or esp8266_segments(data, 0)
+    if image is None:
+        return None
+    entry, segments = image
+    offset = 52 + 32 * len(segments)
+    headers = struct.pack("<16sHHIIIIIHHHHHH", b"\x7fELF\x01\x01\x01",
+                          2, 94, 1, entry, 52, 0, 0, 52, 32, len(segments),
+                          40, 0, 0)
+    body = b""
+    for addr, flags, content in segments:
+        headers += struct.pack("<IIIIIIII", 1, offset + len(body), addr, addr,
+                               len(content), len(content), flags, 1)
+        body += content
+    return headers + body
+
+
 def sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -129,7 +221,13 @@ def analyze(binary: str, processor: str | None = None,
     workdir = os.path.join(CACHE, sha)
     os.makedirs(workdir, exist_ok=True)
     local = os.path.join(workdir, "input.bin")
-    shutil.copyfile(binary, local)
+    with open(binary, "rb") as fh:
+        elf = None if processor else esp8266_elf(fh.read())
+    if elf:
+        with open(local, "wb") as fh:
+            fh.write(elf)
+    else:
+        shutil.copyfile(binary, local)
     script = os.path.join(workdir, "DumpAll.java")
     with open(script, "w") as fh:
         fh.write(DUMPALL_JAVA)
@@ -373,7 +471,8 @@ def tool_export_c(path: str | None = None) -> str:
 TOOLS: list[dict[str, Any]] = [
     {"name": "open_binary",
      "description": "Decompile a binary with Ghidra (once per file; cached by "
-     "content hash) and make it the active program. Auto-detects ELF/PE/Mach-O. "
+     "content hash) and make it the active program. Auto-detects ELF/PE/Mach-O and "
+     "ESP8266 firmware images. "
      "For raw firmware with no container, pass processor (a Ghidra language id "
      "such as 'ARC:LE:32:default' or 'Xtensa:LE:32:default') and optionally "
      "base_address (hex, e.g. '0x0'). Returns a summary and the largest "
