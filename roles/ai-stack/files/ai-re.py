@@ -12,8 +12,9 @@ Speaks MCP over stdio (newline-delimited JSON-RPC 2.0). stdlib only, no pip
 dependencies, so it needs nothing installed on the host.
 
 Ghidra is found in this order: $AI_RE_HEADLESS (a full analyzeHeadless command),
-then analyzeHeadless on PATH, then the org.ghidra_sre.Ghidra flatpak. The cache
-lives under $XDG_CACHE_HOME/ai-re (regenerable; safe to delete).
+analyzeHeadless on PATH, the org.ghidra_sre.Ghidra flatpak, then the container
+of the reverse-engineer skill (ghidra-headless.sh). The cache lives under
+$XDG_CACHE_HOME/ai-re (regenerable; safe to delete).
 
 Ghidra has the Xtensa processor but no loader for ESP8266 images, so those are
 rewritten as an ELF first (esp8266_elf).
@@ -48,6 +49,8 @@ def _cache_root() -> str:
 
 
 CACHE = _cache_root()
+CONTAINER_HEADLESS = os.path.expanduser(
+    "~/.claude/skills/reverse-engineer/ghidra-headless")
 DECOMP_CAP = 8000          # chars returned by decompile for one function
 SEARCH_CAP = 40            # lines returned by search_code
 LIST_CAP = 40              # functions returned by list_functions
@@ -115,8 +118,21 @@ def headless_cmd() -> list[str]:
     if found:
         return [found]
     app = os.environ.get("AI_RE_FLATPAK", "org.ghidra_sre.Ghidra")
+    if not has_flatpak(app) and os.path.exists(CONTAINER_HEADLESS):
+        return [CONTAINER_HEADLESS]
     return ["flatpak", "run",
             "--command=/app/lib/ghidra/support/analyzeHeadless", app]
+
+
+def has_flatpak(app: str) -> bool:
+    """Whether the host has the flatpak, asked from a sandbox too."""
+    host = ["flatpak-spawn", "--host"] if in_sandbox() else []
+    try:
+        return subprocess.run([*host, "flatpak", "info", app],
+                              stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0
+    except FileNotFoundError:
+        return False
 
 
 # --------------------------------------------------------------------------- #

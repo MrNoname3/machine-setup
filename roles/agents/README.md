@@ -27,7 +27,7 @@ reaches the agents at once and `git pull` is the whole update.
 | `scratch` | installs and experiments in a throwaway container or venv, never on the host |
 | `commits-and-comments` | where each kind of prose goes, and the pre-push privacy pass |
 | `audit-findings` | working through a review or analyser report, one proven finding at a time |
-| `reverse-engineer` | a binary to annotated C via the local headless-Ghidra pipeline, delegated to opencode's agent |
+| `reverse-engineer` | a binary to annotated C with headless Ghidra, delegated to opencode's agent where there is one |
 
 Skill commands are called by their full path,
 `~/.claude/skills/<name>/<command>`: the bare name needs `~/.local/bin` on
@@ -36,6 +36,11 @@ bare name outside the skill's own directory. Each command is `<command>.sh`,
 with a `<command>` symlink beside it for that path. The `github` skill's image,
 volume and labels keep the `ai-stack-` prefix they started with, so an
 existing gh login stays in use.
+
+`reverse-engineer/ghidra-headless` runs Ghidra in a container without network
+on a machine that has no Ghidra flatpak. Its
+[Containerfile](files/skills/reverse-engineer/Containerfile) pins the version
+and is where an extension goes; the image (1.4 GB) is built on first use.
 
 ## Global rules
 

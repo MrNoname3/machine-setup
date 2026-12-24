@@ -1,0 +1,27 @@
+# Headless Ghidra for the reverse-engineer skill, built locally on first use
+# and rebuilt by ghidra-headless whenever this file changes.
+FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+
+# The whole JDK, as Ghidra compiles its scripts when it runs them.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl openjdk-25-jdk-headless unzip \
+ && rm -rf /var/lib/apt/lists/*
+
+# A new version needs the zip's date and checksum with it, both on the release
+# page, and the JDK its application.properties asks for (application.java.min).
+ARG GHIDRA_VERSION=12.2
+ARG GHIDRA_DATE=20261016
+ARG GHIDRA_SHA256=2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+RUN set -eu; \
+    cd /tmp; \
+    curl -fsSL -o ghidra.zip "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_DATE}.zip"; \
+    echo "${GHIDRA_SHA256}  ghidra.zip" | sha256sum -c -; \
+    unzip -q ghidra.zip -d /opt; \
+    mv "/opt/ghidra_${GHIDRA_VERSION}_PUBLIC" /opt/ghidra; \
+    rm ghidra.zip
+
+# An extension goes in here: its zip, built for this Ghidra version, unpacked
+# into /opt/ghidra/Ghidra/Extensions.
+
+ENTRYPOINT ["/opt/ghidra/support/analyzeHeadless"]

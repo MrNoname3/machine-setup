@@ -336,6 +336,10 @@ model is reliable at reading and annotating decompiled code, but weak at
 navigating an unfamiliar stripped firmware to a single buggy function on its
 own.
 
+Ghidra is the host's flatpak; a machine without it uses the container of the
+[reverse-engineer skill](../agents/files/skills/reverse-engineer/SKILL.md),
+which also covers a machine without a local model.
+
 ### Decision models
 
 A decision model answers typed questions about a text with probabilities,

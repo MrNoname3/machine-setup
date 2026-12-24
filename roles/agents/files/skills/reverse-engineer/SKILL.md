@@ -1,23 +1,24 @@
 ---
 name: reverse-engineer
-description: Reverse-engineer a binary into readable, annotated C — function names and one-line comments — with the machine's local headless-Ghidra pipeline, no cloud model and no cost. Use when asked to decompile or reverse-engineer an executable or firmware, or to turn a binary into C. The heavy work is delegated to opencode's reverse-engineer agent (a local gpt-oss driving the ghidra-re tools), so a binary goes in and an annotated .c file comes out without spending this session's context on pages of decompiled code. The same tools are also callable directly as the ghidra-re MCP (the `ai-re` command) when you need fine control.
+description: Reverse-engineer a binary into readable, annotated C — function names and one-line comments — with the machine's own headless Ghidra. Use when asked to decompile or reverse-engineer an executable or firmware (ESP8266 images included), or to turn a binary into C. Where the machine has opencode with a local model, the heavy work is delegated to its reverse-engineer agent, so an annotated .c file comes out without spending this session's context or any cost; elsewhere you drive the ghidra-re MCP tools (the `ai-re` command) yourself and do the naming.
 ---
 
 # Reverse-engineering a binary to annotated C
 
-The machine has a local pipeline for this: **headless Ghidra** decompiles the
-whole binary once (cached by the file's sha256), and a small tool set —
-`open_binary`, `list_functions`, `search_code`, `decompile`, `annotate`
-(rename + comment, propagated), `export_c` — works over the result. It lives in
-the `ai-stack` role as the `ai-re` MCP server; see
+**Headless Ghidra** decompiles the whole binary once (cached by the file's
+sha256), and a small tool set — `open_binary`, `list_functions`,
+`search_code`, `decompile`, `annotate` (rename + comment, propagated),
+`export_c` — works over the result. It is the `ai-re` MCP server; see
 [roles/ai-stack/README.md](../../../ai-stack/README.md) (the "Reverse
-engineering" section). Nothing needs installing — it uses the host's flatpak
-Ghidra.
+engineering" section). Nothing needs installing: it uses the host's flatpak
+Ghidra, or without one the container `ghidra-headless` builds on first use
+(a download of about 1 GB; say so before the first run).
 
-There are two ways in. **Prefer delegation**: it keeps the decompiled code out
-of your own context.
+`command -v opencode` decides who reads the code: with it, **delegate**, which
+keeps the decompiled code out of your own context; without it, **call the tools
+directly**.
 
-## Delegate to the opencode agent (default)
+## Delegate to the opencode agent
 
 opencode's `reverse-engineer` agent drives the tools on a local model. Hand it
 the whole job and read only the `.c` file it writes:
@@ -42,21 +43,39 @@ opencode run --agent reverse-engineer --auto --archived \
   `reverse-engineer-glimmer` (Muse Glimmer). If one names a binary's functions
   poorly, try the other.
 
-## Call the tools directly (fine control)
+## Call the tools directly
 
-The same tools are the `ghidra-re` MCP server, run by the `ai-re` command. In
-this repository `.mcp.json` wires it, so `ghidra_re_open_binary`,
-`ghidra_re_decompile`, `ghidra_re_annotate`, `ghidra_re_export_c` and the rest
-are callable here directly — useful when you want to steer to one function
-rather than annotate the whole binary. Elsewhere, `claude mcp add ghidra-re --
-ai-re` adds it, or run `ai-re` as a plain MCP stdio server.
+The tools are the `ghidra-re` MCP server. In this repository `.mcp.json` wires
+it; for every other project, `claude mcp add --scope user ghidra-re --
+~/.claude/skills/reverse-engineer/ai-re` does. Also useful beside opencode, to
+steer to one function rather than annotate the whole binary.
 
-Ghidra runs only on the first `open_binary` of a given file; the decompiled
-corpus is cached under `$XDG_CACHE_HOME/ai-re`, so later calls are instant.
+1. `open_binary`. Ghidra runs only on the first one of a given file, from half
+   a minute to many for a large firmware; the decompiled corpus is cached under
+   `$XDG_CACHE_HOME/ai-re`, so later calls are instant.
+2. Find what matters with `search_code` (strings, constants, calls) and
+   `list_functions`; `decompile` those functions one at a time, never the lot.
+3. `annotate` each function as you understand it: its callers read better at
+   once. Names and comments live in the server until `export_c` writes them.
+4. `export_c`, and hand over the file rather than pasting it.
+
+What `decompile` returns goes to the cloud model you run on. For a binary the
+user calls confidential, say so first and offer the machine with opencode.
+
+## ESP8266 firmware
+
+`open_binary` recognises an ESP8266 image by itself (esptool's versions 1 and
+2, the RTOS SDK's, and an Arduino or PlatformIO `firmware.bin` or flash dump
+with its boot loader) and loads each segment at its address; give no
+`processor`. Calls to `0x4000xxxx` go to the boot ROM, which is not in the
+image: the SDK's `eagle.rom.addr.v6.ld` names those addresses. The old SDK's
+image without OTA keeps its flash code in a second file (`0x10000.bin`), which
+is raw: `Xtensa:LE:32:default`, base `0x40210000`; its constants then show as
+`DAT_…` rather than by value.
 
 ## What it is good and bad at
 
-The local 20B model reads and annotates decompiled code reliably. It is **weak
+opencode's local 20B model reads and annotates decompiled code reliably. It is **weak
 at navigating an unfamiliar stripped firmware to a single buggy function on its
 own** — for a specific bug hunt, find the area yourself (drive the tools
 directly, or point the agent at the function) rather than asking it to search
