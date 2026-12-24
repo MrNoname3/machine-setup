@@ -32,6 +32,7 @@ roles_enabled:
   - zram           # swap compressed in memory, before the disk swap
   - system-disk    # dm-crypt options of the system SSD (below)
   - disk-health    # SMART watch, self-tests, btrfs scrub
+  - storage        # encrypted data disk (storage_disks below)
   - system-updates # automatic upgrades, Timeshift snapshot before each
   - etckeeper
   - keyring
@@ -258,6 +259,14 @@ git_config_extra:
 system_disk_luks_options:
   - discard
   - no-write-workqueue
+
+# The 80 GB HDD (storage role; bootstrap in roles/storage/README.md).
+storage_disks:
+  - name: data
+    device: PARTLABEL=data-crypt
+    mountpoint: /mnt/data
+    fstype: btrfs
+    opts: noatime,compress=zstd:3,autodefrag,nofail,nosuid,nodev,x-gvfs-show,x-gvfs-name=Data
 
 # --- Machine-local values (see local.yml) ---
 # ssh_port                      hardened SSH port
