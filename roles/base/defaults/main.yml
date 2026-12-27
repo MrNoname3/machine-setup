@@ -19,6 +19,9 @@ base_session: ""
 # screen. The login keyring then stays locked unless it has an empty password.
 base_autologin: false
 
+# Lock the screen when it blanks (Cinnamon).
+base_screen_lock: true
+
 # Applications pinned to the Cinnamon panel's window list, left to right, as
 # desktop file names; a Flatpak app as "<app-id>.desktop:flatpak". Empty
 # leaves the panel alone.

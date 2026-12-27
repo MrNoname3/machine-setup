@@ -29,6 +29,8 @@ roles_enabled:
 base_session: cinnamon-wayland
 # The TV shows the desktop at once; the LUKS passphrase guards the boot.
 base_autologin: true
+# A paused film must not ask for a password in front of the TV.
+base_screen_lock: false
 
 # Tray applets with nothing to do here: no Evolution or other calendar client;
 # Cinnamon shows the print notifications itself; Update Manager's own

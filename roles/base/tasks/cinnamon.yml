@@ -161,6 +161,14 @@
   become: false
   when: ansible_facts['os_family'] == "Debian"
 
+- name: Turn the screen lock on or off (Cinnamon)
+  community.general.dconf:
+    key: /org/cinnamon/desktop/screensaver/lock-enabled
+    value: "{{ base_screen_lock | bool | lower }}"
+    state: present
+  become: false
+  when: ansible_facts['os_family'] == "Debian"
+
 # Performance: trim Cinnamon animations on the weak GT 520M. The menu, dialog,
 # login (startup) and scroll-vfade animations are the high-frequency / invisible
 # ones -- off makes the UI feel snappier at little aesthetic cost. Window
