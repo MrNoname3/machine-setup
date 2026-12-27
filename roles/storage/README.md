@@ -54,7 +54,7 @@ sudo mkfs.btrfs -L "$NAME" /dev/mapper/$NAME
 T=$(mktemp -d) && sudo mount /dev/mapper/$NAME "$T" && sudo chown "$USER:" "$T" \
   && sudo umount "$T" && rmdir "$T"
 
-# 4. FALLBACK PASSPHRASE — type it yourself, keep it in KeePassXC
+# 4. FALLBACK PASSPHRASE — type it yourself, keep it in KeePassXC (entries below)
 sudo cryptsetup luksAddKey /dev/disk/by-partlabel/$NAME-crypt \
   --key-file /etc/cryptsetup-keys.d/$NAME.key
 ```
@@ -78,6 +78,23 @@ the disks they belong to, somewhere encrypted. A backup keeps the key slots it
 was taken with — the passphrase a backup holds still opens the disk once the
 header is restored — so after adding or removing a key take a new one (`-f`)
 and delete the old copies.
+
+## KeePassXC entries
+
+Each encrypted disk, the system disks included, has one entry in the main
+database and one in a separate database for the header backups, whose 16 MB
+files would slow the main one down. Both have the same title and user name:
+
+| Field | Main database | Header backups |
+|---|---|---|
+| Title | `<inventory name> – <disk>`: `system`, or the disk's `NAME` | the same |
+| User name | the LUKS UUID | the same |
+| Password | the fallback passphrase | empty |
+| Notes | `Disk: <model>, <size>, serial <serial>` | `Backup taken: <date>` |
+| Attachment | the keyfile, `NAME.key` | the header backup |
+
+Mount points, key slots and commands stay out of the entries: they change, and
+they are in this repository.
 
 ## Recovery
 

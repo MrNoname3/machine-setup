@@ -214,7 +214,11 @@ storage_disks:
     device: PARTLABEL=data-crypt
     mountpoint: /mnt/data
     fstype: ext4
-    opts: defaults,nofail,nosuid,nodev,x-gvfs-show
+    # Hidden from the panel's removable drives, where Cinnamon lists every
+    # mount it can unmount; the bookmark opens it.
+    opts: defaults,nofail,nosuid,nodev,x-gvfs-hide
+base_gtk_bookmarks_extra:
+  - "file:///mnt/data Data"
 
 # AppImages integrated with Gear Lever. The schema, and why each update source
 # is set the way it is, are documented in host_vars/desktop-ryzen-5950x/main.yml and
