@@ -39,6 +39,20 @@
     no_extra_spaces: true
   when: ansible_facts['os_family'] == "Debian"
 
+- name: Log the primary user in without the login screen
+  community.general.ini_file:
+    path: /etc/lightdm/lightdm.conf.d/90-machine-setup.conf
+    section: "Seat:*"
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: "{{ 'present' if base_autologin | bool and item.value | length > 0 else 'absent' }}"
+    mode: "0644"
+    no_extra_spaces: true
+  loop: "{{ {'autologin-user': primary_user, 'autologin-user-timeout': '0', 'autologin-session': base_session} | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: ansible_facts['os_family'] == "Debian"
+
 - name: Set the default video player (user MIME associations)
   community.general.ini_file:
     path: "/home/{{ primary_user }}/.config/mimeapps.list"
