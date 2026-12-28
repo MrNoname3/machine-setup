@@ -27,6 +27,12 @@ roles_enabled:
   - system-updates # automatic upgrades, Timeshift snapshot before each
   - etckeeper
 
+# The CPU's own timers stop in C1E (erratum E400) and the HPET wakes it. An event
+# set a moment too late fires only once the 32-bit counter has come round, and
+# the machine hangs for 172 s. Without the HPET the kernel uses the PIT.
+base_kernel_args:
+  - hpet=disable
+
 base_session: cinnamon-wayland
 # The TV shows the desktop at once; the LUKS passphrase guards the boot.
 base_autologin: true

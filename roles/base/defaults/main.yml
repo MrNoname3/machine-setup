@@ -54,6 +54,9 @@ base_mime_defaults: {}
 # host.
 base_upower_settings: {}
 
+# Kernel parameters added to GRUB's command line (Debian family); set per host.
+base_kernel_args: []
+
 # Locale categories ({variable: locale}) written to /etc/default/locale, such
 # as LC_TIME; they take effect at the next login. Set per host.
 base_locale: {}
