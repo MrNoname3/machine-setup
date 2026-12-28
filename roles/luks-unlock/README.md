@@ -5,8 +5,8 @@ passphrase prompt. This role puts a tiny SSH server (**dropbear**) into the
 initramfs so the passphrase can be typed **remotely** — useful when the machine
 runs headless.
 
-The unlock still requires the LUKS passphrase every time; this role only adds a
-remote way to enter it. Only the **public** key lives in this repo: the host's
+The unlock takes the LUKS passphrase every time, except on a host with a key
+stick ([below](#unlocking-with-a-usb-stick)). Only the **public** key lives in this repo: the host's
 `ssh_authorized_key_file` under `files/`, the same key the `ssh-access` role
 authorizes.
 
@@ -67,6 +67,30 @@ The `Match` block goes above the `Host` block, as ssh keeps the first value it
 reads. `ssh <alias>` then asks for the passphrase at boot and logs in otherwise. To
 run another command in the initramfs, override the unlock:
 `ssh -o RemoteCommand=none <alias> '…'`.
+
+## Unlocking with a USB stick
+
+With `luks_unlock_usb_label` set, the initramfs reads the key from the stick's
+partition of that label. Without the stick it asks for the passphrase after
+10 s, at the machine and over dropbear alike. The stick can be pulled once the
+machine is up. A stick left in the machine goes with it when it is stolen, and
+so does the key.
+
+The key is raw random data with no filesystem over it, so the desktop has
+nothing to mount. Make the stick as root, **which erases it**, then apply the
+role:
+
+```sh
+stick=/dev/disk/by-id/usb-<your-stick>
+sgdisk --zap-all "$stick"
+sgdisk --new=1:0:+1M --change-name=1:<label> "$stick"
+dd if=/dev/urandom of="$stick-part1" bs=512 count=1 conv=fsync
+cryptsetup luksAddKey --new-keyfile-size=512 /dev/<luks-partition> "$stick-part1"
+```
+
+To revoke a lost stick: `cryptsetup --verbose open --test-passphrase
+/dev/<luks-partition>` names the slot of each passphrase you still have. The
+slot left over in `cryptsetup luksDump` is the stick's, for `luksKillSlot`.
 
 ## Scope notes
 

@@ -1,9 +1,10 @@
 ---
-# luks-unlock role: remote unlock via dropbear in the initramfs (over SSH).
+# luks-unlock role: remote unlock via dropbear in the initramfs (over SSH), and
+# on a host with luks_unlock_usb_label, unlock with a key on a USB stick.
 # Networking is configured via the kernel ip= parameter (the documented
 # dropbear-initramfs method) over the built-in ethernet port; the NIC driver is
-# in the stock initramfs (MODULES=most), no special handling needed. The unlock
-# still requires the LUKS passphrase (typed via cryptroot-unlock). Only PUBLIC
+# in the stock initramfs (MODULES=most), no special handling needed. The remote
+# unlock takes the LUKS passphrase (typed via cryptroot-unlock). Only PUBLIC
 # keys live in the repo.
 
 - name: Install dropbear-initramfs
@@ -48,5 +49,50 @@
   notify: Update grub
   when: ansible_facts['os_family'] == "Debian"
 
-# Out of scope (see README.md): the secondary HDD auto-unlock is handled by the
-# storage role; a pendrive-keyfile unlock for the root was considered and parked.
+- name: Unlock the root with a key on a USB stick
+  when: luks_unlock_usb_label | length > 0
+  vars:
+    luks_unlock_mapping: "{{ luks_unlock_stack.stdout_lines | select('search', ' crypt$') | map('split') | map('first') | list }}"
+  block:
+    - name: Install the keyscript
+      ansible.builtin.copy:
+        src: luks-usb-key.sh
+        dest: /usr/local/sbin/luks-usb-key
+        mode: "0755"
+      notify: Rebuild initramfs
+
+    - name: Find the device under the root filesystem
+      ansible.builtin.command: findmnt -nvo SOURCE /
+      register: luks_unlock_source
+      changed_when: false
+      check_mode: false
+
+    - name: List the devices it sits on
+      ansible.builtin.command: lsblk -nrso NAME,TYPE {{ luks_unlock_source.stdout }}
+      register: luks_unlock_stack
+      changed_when: false
+      check_mode: false
+
+    - name: Fail unless the root filesystem is on one dm-crypt mapping
+      ansible.builtin.assert:
+        that: luks_unlock_mapping | length == 1
+        fail_msg: "{{ luks_unlock_source.stdout }} is not on exactly one dm-crypt mapping."
+        quiet: true
+
+    - name: Name the stick in the key field of the root's crypttab entry
+      ansible.builtin.replace:
+        path: /etc/crypttab
+        regexp: '^({{ luks_unlock_mapping[0] }}\s+\S+\s+)(?!{{ luks_unlock_usb_label }}\s)\S+'
+        replace: '\g<1>{{ luks_unlock_usb_label }}'
+      notify: Rebuild initramfs
+
+    # No limit on tries: a wrong passphrase over SSH must not end the boot.
+    - name: Set the keyscript in the entry
+      community.general.crypttab:
+        name: "{{ luks_unlock_mapping[0] }}"
+        opts: tries=0,keyscript=/usr/local/sbin/luks-usb-key
+        state: opts_present
+      notify: Rebuild initramfs
+
+# Out of scope (see README.md): the secondary HDD's auto-unlock, which is the
+# storage role's.

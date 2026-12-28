@@ -141,6 +141,9 @@ flatpak_apps:
   - com.valvesoftware.SteamLink  # streams games from the desktop's Steam
   - com.github.tchx84.Flatseal   # flatpak permissions
 
+# A USB stick unlocks the disk at boot, as the TV has no keyboard.
+luks_unlock_usb_label: unlock-media
+
 # Remote LUKS unlock (dropbear) uses ip=dhcp; the address is pinned by a DHCP
 # reservation on the router (external dependency, not captured in this repo).
 

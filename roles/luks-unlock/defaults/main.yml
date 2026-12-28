@@ -1,0 +1,4 @@
+---
+# GPT partition label of the USB stick whose first 512 bytes unlock the root
+# at boot; empty for a passphrase only. README.md says how to make the stick.
+luks_unlock_usb_label: ""
