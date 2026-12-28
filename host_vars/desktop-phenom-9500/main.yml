@@ -34,6 +34,9 @@ base_kernel_args:
   - hpet=disable
 
 base_session: cinnamon-wayland
+# sudo asks for the password, as the machine logs in by itself; a run takes it
+# once (docs/apply.md).
+base_sudo_nopasswd: false
 # The TV shows the desktop at once; the LUKS passphrase guards the boot.
 base_autologin: true
 base_open_keyring: true
