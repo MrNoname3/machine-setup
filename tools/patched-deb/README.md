@@ -45,6 +45,7 @@ it; the longest matching suffix wins.
 | [mesa-nv84-ref-places](patches/mesa-nv84-ref-places.patch) | VP2 gets B frames with temporal direct prediction wrong when the application reorders its reference list |
 | [mesa-nv84-mbring-clear-height](patches/mesa-nv84-mbring-clear-height.patch) | VP2 clears more of its macroblock ring than it allocated, which writes past it or hangs the 3D engine |
 | [mesa-vp2-mpeg2-1-dequant](patches/mesa-vp2-mpeg2-1-dequant.patch) … [-4-skipped](patches/mesa-vp2-mpeg2-4-skipped.patch) | VP2 decodes MPEG-2 wrong in P and B pictures, field pictures, dual prime prediction and skipped macroblocks |
+| [mesa-vp2-slice-count](patches/mesa-vp2-slice-count.patch) | VP2 decodes only the first slice of an H.264 picture with several, as cloud gaming streams have, and leaves the rest green |
 | [mesa-va-mpeg2-matrices](patches/mesa-va-mpeg2-matrices.patch) | VA-API hands MPEG-2 quantiser matrices to the driver transposed |
 | [mesa-va-export-interlaced](patches/mesa-va-export-interlaced.patch) | VA-API refuses to export the field-split surfaces the engines decode into, so browsers decode in software |
 | [mesa-nvc0-yuv-modifiers](patches/mesa-nvc0-yuv-modifiers.patch) | on Fermi and later, EGL refuses the block-linear NV12 surfaces VA-API exports, and a browser shows black |

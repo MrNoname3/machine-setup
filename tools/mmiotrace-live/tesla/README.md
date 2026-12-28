@@ -166,6 +166,11 @@ keeping each reference in the same place of the reference tables for as long
 as it is one, where Mesa filled them in the order the application lists
 them; `mesa-nv84-ref-places.patch` keeps the places.
 
+Of a picture with several slices only the first was decoded, the rest
+staying green. NVIDIA's driver gives PBSP the picture's slice count, the
+fifth value of the `0x400` method group that starts it, where Mesa always
+wrote 1; `mesa-vp2-slice-count.patch` passes the count.
+
 With all of these the VP2 engines decode H.264 on the 9800 GT, and Brave and
 Celluloid show the clip's frames, which
 [browser-test](../../browser-test/)'s picture check compares with a

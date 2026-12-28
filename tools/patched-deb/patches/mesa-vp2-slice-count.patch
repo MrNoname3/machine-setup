@@ -1,0 +1,18 @@
+Description: Tell the VP2 bitstream engine how many slices a picture has
+ PBSP takes the number of slices next to the size of the bitstream, and
+ stops after that many. nouveau always gave it 1, so only the first slice
+ of an H.264 picture was decoded and the rest of the picture stayed green.
+ NVIDIA's driver passes the picture's slice count.
+diff --git a/src/gallium/drivers/nouveau/nv50/nv84_video_bsp.c b/src/gallium/drivers/nouveau/nv50/nv84_video_bsp.c
+index 4827cf796d7..408fc95b717 100644
+--- a/src/gallium/drivers/nouveau/nv50/nv84_video_bsp.c
++++ b/src/gallium/drivers/nouveau/nv50/nv84_video_bsp.c
+@@ -246,7 +246,7 @@ nv84_decoder_bsp(struct nv84_decoder *dec,
+    PUSH_DATA (push, (bitstream->offset >> 8) + 7);
+    PUSH_DATA (push, dec->bitstream_size - 0x700);
+    PUSH_DATA (push, (bitstream->offset >> 8) + 6);
+-   PUSH_DATA (push, 1);
++   PUSH_DATA (push, MAX2(desc->slice_count, 1));
+    PUSH_DATA (push, dec->mbring->offset >> 8);
+    PUSH_DATA (push, dec->frame_size);
+    PUSH_DATA (push, (dec->mbring->offset + dec->frame_size) >> 8);
