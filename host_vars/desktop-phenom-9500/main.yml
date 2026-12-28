@@ -58,6 +58,9 @@ base_panel_launchers: >-
      + (['brave-' ~ brave_autostart_app ~ '-Default.desktop'] if brave_autostart_app is defined else [])
      + ['nemo.desktop', 'com.valvesoftware.SteamLink.desktop:flatpak'] }}
 
+# The remote's OneGuide button (PROG1 in its map) brings Jellyfin back.
+brave_web_app_key: XF86Launch1
+
 # The Brave profile stays on its own: no sync chain to wait for.
 brave_sync_gate: false
 
