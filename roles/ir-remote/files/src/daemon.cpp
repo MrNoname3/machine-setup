@@ -85,12 +85,13 @@ void Daemon::run() {
       throwErrno("poll");
     }
     const Clock::time_point now = Clock::now();
+    // Before the buttons, so that one pressed after a change gets its new key.
+    if(waits[1].revents != 0) { readMapChanges(); }
     if((waits[0].revents != 0) && !readSerial(now)) {
       std::cerr << "the receiver is gone\n";
       return;
     }
     if(repeater.takeDue(now)) { sink.press(lastAction.keys); }
-    if(waits[1].revents != 0) { readMapChanges(); }
     if((waits[2].revents != 0) && !readSignal()) { return; }
   }
 }
@@ -122,10 +123,10 @@ bool Daemon::readSignal() {
 }
 
 void Daemon::readMapChanges() {
-  // What changed does not matter, as every map is read again.
+  // What changed does not matter, as every map is read again. Reading the directory while a file in
+  // it is replaced can miss that file, so it is read until no change came meanwhile.
   alignas(inotify_event) std::array<std::byte, 4096U> events{};
-  while(::read(mapChanges.get(), events.data(), events.size()) > 0) {}
-  maps.reload();
+  while(::read(mapChanges.get(), events.data(), events.size()) > 0) { maps.reload(); }
 }
 
 void Daemon::onButton(const ButtonCode& code, Clock::time_point now) {

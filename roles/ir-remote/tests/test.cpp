@@ -233,14 +233,13 @@ namespace {
       }
       for(uint32_t i = 0U; i < 5U; i++) { expect(sink.take() == Keys{ KEY_VOLUMEUP }, "a held button repeats"); }
 
-      // A changed map takes effect by itself; the old key may still come until it has.
-      directory.write("test.map", "address 0x80d8\n0x70 KEY_STOPCD\n");
-      Keys pressed;
-      for(uint32_t i = 0U; (i < 50U) && (pressed != Keys{ KEY_STOPCD }); i++) {
+      // A button pressed after a change always gets the new key, however the change falls.
+      for(uint32_t i = 0U; i < 300U; i++) {
+        const bool isStop = (i % 2U) == 0U;
+        directory.write("test.map", std::format("address 0x80d8\n0x70 {}\n", isStop ? "KEY_STOPCD" : "KEY_PLAYPAUSE"));
         send({ 0x80U, 0xd8U, 0x70U });
-        pressed = sink.take();
+        expect(sink.take() == Keys{ isStop ? uint16_t{ KEY_STOPCD } : uint16_t{ KEY_PLAYPAUSE } }, "a changed map is read without a restart");
       }
-      expect(pressed == Keys{ KEY_STOPCD }, "a changed map is read without a restart");
     } catch(...) {
       ::kill(::getpid(), SIGTERM);
       throw;
