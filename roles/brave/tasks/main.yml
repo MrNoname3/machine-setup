@@ -196,6 +196,41 @@
   become: false
   loop: "{{ brave_desktop_entries }}"
 
+- name: Ensure ~/.config/autostart exists (web app at login)
+  ansible.builtin.file:
+    path: "/home/{{ primary_user }}/.config/autostart"
+    state: directory
+    mode: "0755"
+  become: false
+  when: brave_autostart_app | length > 0
+
+# Brave installs the app at its first ordinary start and quits at once when
+# asked for one it does not have, so without the launcher it starts plainly.
+- name: Open a web app full screen at login
+  ansible.builtin.copy:
+    dest: "/home/{{ primary_user }}/.config/autostart/brave-web-app.desktop"
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Web app at login
+      Exec={{ brave_autostart_exec }}
+    mode: "0644"
+  become: false
+  vars:
+    brave_autostart_launcher: "~/.local/share/applications/brave-{{ brave_autostart_app }}-Default.desktop"
+    brave_autostart_exec: >-
+      sh -c "if [ -e {{ brave_autostart_launcher }} ];
+      then exec brave-browser-stable --profile-directory=Default --app-id={{ brave_autostart_app }} --start-fullscreen;
+      else exec brave-browser-stable; fi"
+  when: brave_autostart_app | length > 0
+
+- name: Open no web app at login
+  ansible.builtin.file:
+    path: "/home/{{ primary_user }}/.config/autostart/brave-web-app.desktop"
+    state: absent
+  become: false
+  when: brave_autostart_app | length == 0
+
 # --- Local (non-syncing) preferences --------------------------------------
 # These have no managed-policy equivalent, so we edit only the specific dotted
 # keys in the relevant JSON file, leaving the rest intact. Most live in the
