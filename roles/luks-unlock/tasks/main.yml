@@ -94,5 +94,17 @@
         state: opts_present
       notify: Rebuild initramfs
 
+    - name: Install the unit that powers off the stick
+      ansible.builtin.template:
+        src: luks-usb-key-poweroff.service.j2
+        dest: /etc/systemd/system/luks-usb-key-poweroff.service
+        mode: "0644"
+
+    - name: Power off the stick after boot
+      ansible.builtin.systemd_service:
+        name: luks-usb-key-poweroff.service
+        enabled: true
+        daemon_reload: true
+
 # Out of scope (see README.md): the secondary HDD's auto-unlock, which is the
 # storage role's.

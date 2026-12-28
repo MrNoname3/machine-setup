@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# The initramfs reads the stick once; after that it is powered off, so it sits
+# idle until the next boot.
+[Unit]
+Description=Power off the USB stick with the disk's key
+After=cryptsetup.target udisks2.service
+ConditionPathExists=/dev/disk/by-partlabel/{{ luks_unlock_usb_label }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/udisksctl power-off --no-user-interaction -b /dev/disk/by-partlabel/{{ luks_unlock_usb_label }}
+
+[Install]
+WantedBy=multi-user.target

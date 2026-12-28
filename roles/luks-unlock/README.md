@@ -72,9 +72,9 @@ run another command in the initramfs, override the unlock:
 
 With `luks_unlock_usb_label` set, the initramfs reads the key from the stick's
 partition of that label. Without the stick it asks for the passphrase after
-10 s, at the machine and over dropbear alike. The stick can be pulled once the
-machine is up. A stick left in the machine goes with it when it is stolen, and
-so does the key.
+10 s, at the machine and over dropbear alike. Once the system is up it powers
+the stick off, which can then be pulled or stay in for the next boot. A stick
+left in the machine goes with it when it is stolen, and so does the key.
 
 The key is raw random data with no filesystem over it, so the desktop has
 nothing to mount. Make the stick as root, **which erases it**, then apply the
