@@ -32,6 +32,9 @@ base_screen_lock: true
 # leaves the panel alone.
 base_panel_launchers: []
 
+# Applets taken off Cinnamon's panels, by UUID.
+base_applets_absent: []
+
 # Nemo's sidebar bookmarks as GTK bookmark lines ("<file URI> <label>"); empty
 # leaves the bookmarks alone.
 base_gtk_bookmarks: []
@@ -114,7 +117,7 @@ celluloid_mpv_options: "--gpu-hwdec-interop=no --hwdec=auto-copy-safe"
 # also work on layouts where mpv's own [ ] z keys need AltGr.
 celluloid_vlc_keys: true
 
-# Default text editor (Kate) for text/source MIME types.
+# Default text editor for text/source MIME types; Kate also gets its theme.
 default_text_editor: org.kde.kate.desktop
 text_mimetypes:
   - text/plain

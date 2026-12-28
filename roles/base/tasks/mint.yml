@@ -152,7 +152,7 @@
         - { key: mpv-input-config-file, value: "'/home/{{ primary_user }}/.config/celluloid/vlc-keys.conf'" }
         - { key: mpv-input-config-enable, value: "true" }
 
-- name: Set Kate as the default text editor (user MIME associations)
+- name: Set the default text editor (user MIME associations)
   community.general.ini_file:
     path: "/home/{{ primary_user }}/.config/mimeapps.list"
     section: Default Applications
@@ -176,7 +176,7 @@
   loop:
     - color-schemes
     - org.kde.syntax-highlighting/themes
-  when: ansible_facts['os_family'] == "Debian"
+  when: default_text_editor == 'org.kde.kate.desktop'
 
 - name: Install the Dark Modern colour scheme and editor theme for Kate
   ansible.builtin.copy:
@@ -187,7 +187,7 @@
   loop:
     - { src: DarkModern.colors, dest: color-schemes/DarkModern.colors }
     - { src: dark-modern.theme, dest: org.kde.syntax-highlighting/themes/dark-modern.theme }
-  when: ansible_facts['os_family'] == "Debian"
+  when: default_text_editor == 'org.kde.kate.desktop'
 
 - name: Use the Breeze widget style in KDE apps
   community.general.ini_file:
@@ -198,7 +198,7 @@
     mode: "{{ user_config_mode }}"
     no_extra_spaces: true
   become: false
-  when: ansible_facts['os_family'] == "Debian"
+  when: default_text_editor == 'org.kde.kate.desktop'
 
 - name: Select the Dark Modern colours in Kate
   community.general.ini_file:
@@ -215,7 +215,7 @@
     - { section: KTextEditor Renderer, option: Color Theme, value: Dark Modern }
   loop_control:
     label: "{{ item.option }}"
-  when: ansible_facts['os_family'] == "Debian"
+  when: default_text_editor == 'org.kde.kate.desktop'
 
 - name: Read the user's input method
   ansible.builtin.command: grep -x "run_im {{ base_input_method }}" "/home/{{ primary_user }}/.xinputrc"

@@ -35,16 +35,18 @@ base_open_keyring: true
 base_screen_lock: false
 
 # Tray applets with nothing to do here: no Evolution or other calendar client;
-# Cinnamon shows the print notifications itself; Update Manager's own
-# automation installs the packages, and the system-updates role's timers the
-# Flatpaks and Cinnamon spices.
+# Update Manager's own automation installs the packages, and the system-updates
+# role's timers the Flatpaks and Cinnamon spices.
 base_autostart_hidden:
   - org.gnome.Evolution-alarm-notify
   - mintreport
   - mintupdate
-  - print-applet
   - cinnamon-settings-daemon-wacom   # no Wacom tablet
   - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
+
+# Its icon shows when there is no CUPS to ask, too.
+base_applets_absent:
+  - printers@cinnamon.org
 
 ir_remote_maps:
   - xbox-one-media
@@ -71,13 +73,14 @@ brave_policies_extra:
 
 ssh_authorized_key_file: desktop-phenom-9500.pub
 
+default_text_editor: org.x.editor.desktop
+
 packages_present:
   - git
   - python3-venv                 # repo-local toolchain (scripts/ensure-venv.sh)
   - htop
   - celluloid                    # video and music player (base role makes it the default)
-  - kate                         # the default text editor (base role)
-  - breeze                       # Breeze widget style for Kate (base role sets it)
+  - xed                          # the default text editor (above)
   - numlockx                     # turn NumLock on at the LightDM greeter / boot
   - yaru-theme-icon              # Yaru cursor set (base role selects it via dconf)
   - flatpak                      # the flatpaks role (Mint ships it; listed for clarity)
@@ -117,14 +120,53 @@ packages_absent:
   - ftp
   - tnftp
   - rdate
-  - xed
-  - xed-dbg
   - fingwit
   - libpam-fingwit
   - fprintd
   - libpam-fprintd
   - casper                      # live-ISO boot only
-  - cups-browsed                # network printer browsing; no printer here
+  - kate                        # Xed is lighter, and nobody writes code here
+  - breeze
+  - "libreoffice-*"
+  - uno-libs-private
+  - transmission-common
+  - transmission-gtk
+  - yt-dlp
+  - drawing
+  - pix                         # image organiser (xviewer stays as the viewer)
+  - pix-data
+  - mintbackup
+  - mintstick                   # USB stick writer
+  - webapp-manager              # Brave installs the web app by policy
+  - openvpn
+  - network-manager-openvpn
+  - network-manager-openvpn-gnome
+  # No printer or scanner here. cups-pk-helper stays: Cinnamon depends on it.
+  - cups
+  - cups-bsd
+  - cups-client
+  - cups-common
+  - cups-core-drivers
+  - cups-daemon
+  - cups-filters
+  - cups-filters-core-drivers
+  - cups-ipp-utils
+  - cups-ppdc
+  - cups-server-common
+  - cups-browsed
+  - bluez-cups
+  - system-config-printer
+  - system-config-printer-common
+  - system-config-printer-udev
+  - "printer-driver-*"
+  - foomatic-db-compressed-ppds
+  - openprinting-ppds
+  - hplip
+  - hplip-data
+  - ipp-usb
+  - simple-scan
+  - sane-airscan
+  - sane-utils
   - modemmanager                # no WWAN modem, and it grabs USB-serial ports
   - touchegg                    # Cinnamon gestures are disabled and there is no touchegg config
   - fwupd                       # firmware updates; LVFS has none for this hardware

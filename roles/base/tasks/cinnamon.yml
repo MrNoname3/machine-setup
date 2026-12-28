@@ -203,6 +203,28 @@
     - { key: /org/cinnamon/settings-daemon/plugins/color/night-light-temperature, value: "uint32 5600" }
   when: ansible_facts['os_family'] == "Debian"
 
+- name: Take applets off the panels (Cinnamon)
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import ast, subprocess, sys
+        key = ["org.cinnamon", "enabled-applets"]
+        now = subprocess.run(["gsettings", "get", *key], check=True, capture_output=True, text=True).stdout
+        now = ast.literal_eval(now.strip().removeprefix("@as "))
+        left = [a for a in now if a.split(":")[3] not in sys.argv[1:]]
+        if left != now:
+            subprocess.run(["gsettings", "set", *key, str(left)], check=True)
+            print("CHANGED")
+      - "{{ item }}"
+  environment:
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ primary_user_uid }}/bus"
+  become: false
+  register: base_applets_removed
+  changed_when: "'CHANGED' in base_applets_removed.stdout"
+  loop: "{{ base_applets_absent }}"
+
 # Applet settings live in files Cinnamon writes at the first login, and a
 # running applet picks a change up only when reloaded. The notifications applet
 # hides its panel icon while no notification is stored, so the icon appears only
