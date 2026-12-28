@@ -268,6 +268,7 @@
       tags: vscode
     - role: luks-unlock
       when: "'luks-unlock' in (roles_enabled | default([]))"
+      tags: luks-unlock
     - role: keyring
       when: "'keyring' in (roles_enabled | default([]))"
       tags: keyring
