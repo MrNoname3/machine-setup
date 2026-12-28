@@ -139,7 +139,11 @@ packages_absent:
 
 flatpak_apps:
   - com.valvesoftware.SteamLink  # streams games from the desktop's Steam
-  - com.github.tchx84.Flatseal   # flatpak permissions
+
+# Steam Link finds the desktop by a broadcast, answered on this port. The mint
+# group's other Steam ports serve a Steam client, which is not here.
+firewall_allowed_extra:
+  - { port: "27036", proto: udp, comment: "Steam Link discovery" }
 
 # A USB stick unlocks the disk at boot, as the TV has no keyboard.
 luks_unlock_usb_label: unlock-media
