@@ -1,0 +1,4 @@
+# The infrared receiver's serial adapter gets a fixed name and starts the service.
+ACTION!="remove", SUBSYSTEM=="tty", ATTRS{idVendor}=="{{ ir_remote_usb_id.split(':')[0] }}", ATTRS{idProduct}=="{{ ir_remote_usb_id.split(':')[1] }}", SYMLINK+="ir-remote", GROUP="ir-remote", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ir-remote.service"
+# A group of its own: "input" could read every keyboard.
+KERNEL=="uinput", GROUP="ir-remote", MODE="0660", OPTIONS+="static_node=uinput"

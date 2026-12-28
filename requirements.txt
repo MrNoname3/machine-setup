@@ -7,3 +7,5 @@ ansible-lint==26.11.1
 shellcheck-py==0.12.0.1
 pyright==1.1.414
 ruff==0.17.8
+clang-format==23.1.5
+clang-tidy==23.1.6

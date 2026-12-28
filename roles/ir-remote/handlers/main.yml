@@ -1,0 +1,16 @@
+---
+# In this order: the udev rule can start the service only once systemd knows it.
+- name: Reload systemd for ir-remote
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Reload the udev rules for the receiver
+  ansible.builtin.shell: >-
+    udevadm control --reload
+    && udevadm trigger --settle --subsystem-match=tty --subsystem-match=misc
+  changed_when: true
+
+# Only a running one: without the receiver there is nothing to start.
+- name: Restart ir-remote # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl try-restart ir-remote.service
+  changed_when: true

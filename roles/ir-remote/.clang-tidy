@@ -1,0 +1,17 @@
+# clang-tidy's checks for the daemon; scripts/check.sh and the editor both read this file.
+Checks: >
+  clang-analyzer-*,
+  readability-*,
+  performance-*,
+  bugprone-*,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  -modernize-use-auto,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-math-missing-parentheses,
+  -bugprone-easily-swappable-parameters
+CheckOptions:
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  modernize-use-default-member-init.UseAssignment: true
+WarningsAsErrors: '*'

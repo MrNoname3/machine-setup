@@ -1,0 +1,7 @@
+---
+# The remotes to listen to: files/maps/<name>.map, one per remote.
+ir_remote_maps: []
+
+# USB vendor:product ID of the receiver's serial adapter (a CP2102). Every
+# adapter with this ID is taken for the receiver.
+ir_remote_usb_id: "10c4:ea60"

@@ -18,6 +18,7 @@ roles_enabled:
   - luks-unlock
   - graphics       # patched nouveau and the video firmware (nouveau_tesla)
   - patched-debs   # Mesa and Xwayland with the local patches (nouveau_tesla)
+  - ir-remote      # the Xbox One Media Remote as a keyboard
   - firewall
   - journal        # cap the systemd journal and core dumps
   - zram           # swap compressed in memory, before the disk swap
@@ -43,6 +44,9 @@ base_autostart_hidden:
   - print-applet
   - cinnamon-settings-daemon-wacom   # no Wacom tablet
   - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
+
+ir_remote_maps:
+  - xbox-one-media
 
 base_units_disabled:
   - motd-news.timer             # news for the terminal's login message

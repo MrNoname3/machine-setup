@@ -1,0 +1,33 @@
+# Started by the udev rule when the receiver is plugged in, stopped with it.
+[Unit]
+Description=Infrared remote control as a keyboard
+BindsTo=dev-ir\x2dremote.device
+After=dev-ir\x2dremote.device
+
+[Service]
+ExecStart=/usr/local/sbin/ir-remote /dev/ir-remote /etc/ir-remote/maps
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+User=ir-remote
+Group=ir-remote
+
+DevicePolicy=closed
+DeviceAllow=/dev/ir-remote r
+DeviceAllow=/dev/uinput w
+CapabilityBoundingSet=
+IPAddressDeny=any
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

@@ -1,0 +1,142 @@
+---
+# ir-remote role (Debian family): an infrared remote control as a keyboard. A
+# YS-IRTM receiver on a USB serial adapter sends the button codes, and a small
+# daemon, built here from files/src, presses the keys the maps give them. The
+# daemon notices a changed map by itself. It needs root, so a run without it
+# skips the role with a notice.
+#
+# A new remote: `journalctl -fu ir-remote` shows the code of every button no
+# map lists; put them in files/maps/<name>.map and the name in ir_remote_maps.
+# A map edited in /etc/ir-remote/maps works at once, until the next run.
+
+- name: Check whether this run has root
+  ansible.builtin.command: id -u
+  register: ir_remote_uid
+  changed_when: false
+  check_mode: false
+
+- name: Note that the infrared remote was skipped (no root)
+  ansible.builtin.debug:
+    msg: >-
+      The ir-remote role needs root, so it was skipped. Run it with:
+      ./scripts/apply.sh {{ inventory_hostname }} --tags ir-remote -K
+  when: ir_remote_uid.stdout != "0"
+
+- name: Set up the infrared remote
+  when: ir_remote_uid.stdout == "0"
+  block:
+    - name: Install the compiler
+      ansible.builtin.apt:
+        name:
+          - g++
+          - make
+        state: present
+        install_recommends: false
+
+    - name: Create the service's group
+      ansible.builtin.group:
+        name: ir-remote
+        system: true
+
+    - name: Create the service's user
+      ansible.builtin.user:
+        name: ir-remote
+        group: ir-remote
+        system: true
+        home: /nonexistent
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the source and map directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /usr/local/src/ir-remote
+        - /etc/ir-remote
+        - /etc/ir-remote/maps
+
+    - name: Install the daemon's source
+      ansible.builtin.copy:
+        src: src/
+        dest: /usr/local/src/ir-remote/
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Build the daemon
+      ansible.builtin.command: make -C /usr/local/src/ir-remote ir-remote
+      register: ir_remote_build
+      changed_when: "'up to date' not in ir_remote_build.stdout"
+      when: not ansible_check_mode
+
+    - name: Install the daemon
+      ansible.builtin.copy:
+        src: /usr/local/src/ir-remote/ir-remote
+        dest: /usr/local/sbin/ir-remote
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart ir-remote
+      when: not ansible_check_mode
+
+    - name: Install the maps
+      ansible.builtin.copy:
+        src: maps/{{ item }}.map
+        dest: /etc/ir-remote/maps/{{ item }}.map
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "{{ omit if ansible_check_mode else '/usr/local/sbin/ir-remote --check %s' }}"
+      loop: "{{ ir_remote_maps }}"
+
+    - name: List the installed maps
+      ansible.builtin.find:
+        paths: /etc/ir-remote/maps
+        patterns: "*.map"
+      register: ir_remote_installed
+
+    - name: Remove the maps no longer listed
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ ir_remote_installed.files | map(attribute='path') | list }}"
+      when: (item | basename | splitext | first) not in ir_remote_maps
+
+    - name: Install the service
+      ansible.builtin.copy:
+        src: ir-remote.service
+        dest: /etc/systemd/system/ir-remote.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd for ir-remote
+        - Restart ir-remote
+
+    - name: Install the udev rules
+      ansible.builtin.template:
+        src: 70-ir-remote.rules.j2
+        dest: /etc/udev/rules.d/70-ir-remote.rules
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload the udev rules for the receiver
+
+    - name: Apply the changes now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Look for the receiver
+      ansible.builtin.stat:
+        path: /dev/ir-remote
+      register: ir_remote_receiver
+
+    - name: Check that the service runs with the receiver
+      ansible.builtin.systemd_service:
+        name: ir-remote.service
+        state: started
+      when: ir_remote_receiver.stat.exists
