@@ -126,12 +126,14 @@ namespace {
     repeater.onCode(volumeUp, rule, start);
     expect(!repeater.getNextDue(), "a single press does not repeat");
 
-    const Clock::time_point second = start + milliseconds(505);
-    repeater.onCode(volumeUp, rule, second);
-    expect(repeater.getNextDue() == second + milliseconds(125), "the presses are spread over the interval");
-    expect(!repeater.takeDue(second + milliseconds(124)), "not due yet");
+    repeater.onCode(volumeUp, rule, start + milliseconds(505));
+    expect(!repeater.getNextDue(), "two presses an interval apart may be by hand");
+    const Clock::time_point third = start + milliseconds(1008);
+    repeater.onCode(volumeUp, rule, third);
+    expect(repeater.getNextDue() == third + milliseconds(125), "the presses are spread over the interval");
+    expect(!repeater.takeDue(third + milliseconds(124)), "not due yet");
     uint32_t presses = 0U;
-    for(uint32_t i = 0U; i < 2000U; i++) { presses += repeater.takeDue(second + milliseconds(i)) ? 1U : 0U; }
+    for(uint32_t i = 0U; i < 2000U; i++) { presses += repeater.takeDue(third + milliseconds(i)) ? 1U : 0U; }
     expect(presses == 3U, "with the code's own press an interval has four");
   }
 
@@ -142,9 +144,14 @@ namespace {
     repeater.onCode(volumeUp, rule, start);
     repeater.onCode(volumeUp, rule, start + milliseconds(300));
     expect(!repeater.getNextDue(), "a quick second press is no held button");
-    repeater.onCode(playPause, rule, start + milliseconds(800));
+    repeater.onCode(volumeUp, rule, start + milliseconds(800));
+    repeater.onCode(volumeUp, rule, start + milliseconds(1240));
+    expect(!repeater.getNextDue(), "nor are presses that miss the interval once");
+    repeater.onCode(volumeUp, rule, start + milliseconds(1740));
+    repeater.onCode(playPause, rule, start + milliseconds(2240));
     expect(!repeater.getNextDue(), "nor is another button");
-    repeater.onCode(playPause, {}, start + milliseconds(1300));
+    repeater.onCode(playPause, {}, start + milliseconds(2740));
+    repeater.onCode(playPause, {}, start + milliseconds(3240));
     expect(!repeater.getNextDue(), "nor one without a rule");
   }
 
@@ -220,9 +227,11 @@ namespace {
       expect(sink.take() == Keys{ KEY_PLAYPAUSE }, "a button presses its key");
 
       send({ 0x80U, 0xd8U, 0x10U });
-      std::this_thread::sleep_for(milliseconds(100));
-      send({ 0x80U, 0xd8U, 0x10U });
-      for(uint32_t i = 0U; i < 4U; i++) { expect(sink.take() == Keys{ KEY_VOLUMEUP }, "a held button repeats"); }
+      for(uint32_t i = 0U; i < 2U; i++) {
+        std::this_thread::sleep_for(milliseconds(100));
+        send({ 0x80U, 0xd8U, 0x10U });
+      }
+      for(uint32_t i = 0U; i < 5U; i++) { expect(sink.take() == Keys{ KEY_VOLUMEUP }, "a held button repeats"); }
 
       // A changed map takes effect by itself; the old key may still come until it has.
       directory.write("test.map", "address 0x80d8\n0x70 KEY_STOPCD\n");

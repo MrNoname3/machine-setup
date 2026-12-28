@@ -13,12 +13,13 @@ struct HoldRule {
 
 /// @brief Turns the slow codes of a held button into evenly spaced key presses.
 /// @details The receiver does not report a release. Each repeated code therefore pays out only one
-/// interval's presses, so they end within an interval of the release. A second press made by hand
-/// is told apart from a held button by its timing: a remote repeats to within a few milliseconds.
+/// interval's presses, so they end within an interval of the release. Presses made by hand
+/// are told apart from a held button by their timing: only the remote hits its interval to within
+/// milliseconds twice in a row, so the extra presses start with a held button's third code.
 class HoldRepeater final {
 public:
   /// @brief How far a held button's code may be from its interval.
-  static constexpr std::chrono::milliseconds tolerance{ 35 };
+  static constexpr std::chrono::milliseconds tolerance{ 20 };
 
   /// @brief Registers a code, whose own key press is the caller's.
   /// @param code The button.
@@ -26,8 +27,10 @@ public:
   /// @param now When the code arrived.
   void onCode(const ButtonCode& code, const HoldRule& rule, Clock::time_point now) {
     const Clock::duration gap = now - lastCodeAt;
-    const bool isHeld = (rule.presses > 0U) && (lastCode == code) &&
-                        (gap >= (rule.interval - tolerance)) && (gap <= (rule.interval + tolerance));
+    const bool isSteady = (rule.presses > 0U) && (lastCode == code) &&
+                          (gap >= (rule.interval - tolerance)) && (gap <= (rule.interval + tolerance));
+    const bool isHeld = isSteady && wasSteady;
+    wasSteady = isSteady;
     lastCode = code;
     lastCodeAt = now;
     pending = 0U;
@@ -56,6 +59,7 @@ public:
 private:
   std::optional<ButtonCode> lastCode;
   Clock::time_point lastCodeAt;
+  bool wasSteady = false; // The last code came one interval after the same one.
   uint8_t pending = 0U; // Presses still owed for the last code.
   Clock::duration spacing{ 0 };
   Clock::time_point nextAt;
