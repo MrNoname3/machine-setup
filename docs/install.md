@@ -78,7 +78,9 @@ the machine.
    `./scripts/apply.sh desktop-phenom-9500 -K`. **Reboot**: the patched
    nouveau, the video firmware and the dropbear initramfs take effect only then.
 5. **Follow-ups**: the Jellyfin web app in `local.yml` (`brave_web_apps`,
-   `base_panel_launchers`); pair Steam Link with the desktop's Steam.
+   `brave_autostart_app`); the USB stick that unlocks the disk
+   ([luks-unlock](../roles/luks-unlock/README.md#unlocking-with-a-usb-stick));
+   pair Steam Link with the desktop's Steam.
 
 ## tablet-lenovo-miix-2-8 (Debian + Phosh)
 
