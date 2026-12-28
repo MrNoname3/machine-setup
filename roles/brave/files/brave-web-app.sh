@@ -1,0 +1,25 @@
+#!/bin/bash
+# brave-web-app ID: bring a web app's window to the front, or open it full
+# screen when it has none. ID is the 32-letter part of the launcher's name in
+# ~/.local/share/applications.
+set -euo pipefail
+
+id=${1:?usage: brave-web-app ID}
+[[ ${id} =~ ^[a-p]{32}$ ]] || { echo "brave-web-app: not a web app ID" >&2; exit 2; }
+
+# Cinnamon answers "(true, 'true')" once it has raised the window. Its own
+# interface is asked because wmctrl sees no native Wayland windows.
+raise="(() => { const w = global.get_window_actors().map(a => a.meta_window)
+  .find(w => w.get_wm_class() === 'brave-${id}-Default');
+  if (w) imports.ui.main.activateWindow(w); return !!w; })()"
+if [[ $(gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+  --method org.Cinnamon.Eval "${raise}" 2>/dev/null) == "(true, 'true')" ]]; then
+  exit 0
+fi
+
+# Brave installs the app at its first ordinary start and quits at once when
+# asked for one it does not have, so without the launcher it starts plainly.
+if [[ -e ~/.local/share/applications/brave-${id}-Default.desktop ]]; then
+  exec brave-browser-stable --profile-directory=Default "--app-id=${id}" --start-fullscreen
+fi
+exec brave-browser-stable

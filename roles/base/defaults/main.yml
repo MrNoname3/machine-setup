@@ -19,6 +19,11 @@ base_session: ""
 # screen. The login keyring then stays locked unless it has an empty password.
 base_autologin: false
 
+# Give the user an unencrypted default keyring where there is none. Autologin
+# has no password to open an encrypted one with, so each program that keeps a
+# secret would ask for it. The secrets are then as safe as the disk is.
+base_open_keyring: false
+
 # Lock the screen when it blanks (Cinnamon).
 base_screen_lock: true
 

@@ -14,7 +14,7 @@ hold-interval 505
 0x64 KEY_LEFTMETA             # Xbox: the desktop's menu
 0x6e KEY_F                    # View: a web player's full screen
 0x6f KEY_COMPOSE              # Menu: context menu
-0x26 KEY_PROG1                # OneGuide: free for a desktop shortcut
+0x26 KEY_PROG1                # OneGuide: a desktop shortcut (XF86Launch1)
 
 0x1e KEY_UP
 0x1f KEY_DOWN

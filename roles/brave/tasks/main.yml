@@ -196,6 +196,57 @@
   become: false
   loop: "{{ brave_desktop_entries }}"
 
+- name: Ensure ~/.config/autostart exists (web app at login)
+  ansible.builtin.file:
+    path: "/home/{{ primary_user }}/.config/autostart"
+    state: directory
+    mode: "0755"
+  become: false
+  when: brave_autostart_app | length > 0
+
+- name: Install the command that raises or opens a web app
+  ansible.builtin.copy:
+    src: brave-web-app.sh
+    dest: /usr/local/bin/brave-web-app
+    mode: "0755"
+  when: brave_autostart_app | length > 0
+
+- name: Open a web app full screen at login
+  ansible.builtin.copy:
+    dest: "/home/{{ primary_user }}/.config/autostart/brave-web-app.desktop"
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Web app at login
+      Exec=/usr/local/bin/brave-web-app {{ brave_autostart_app }}
+    mode: "0644"
+  become: false
+  when: brave_autostart_app | length > 0
+
+- name: Raise or open the web app with a key (Cinnamon)
+  community.general.dconf:
+    key: "/org/cinnamon/desktop/keybindings/{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+  become: false
+  loop:
+    - { key: custom-keybindings/custom0/name, value: "'Web app'" }
+    - { key: custom-keybindings/custom0/command, value: "'/usr/local/bin/brave-web-app {{ brave_autostart_app }}'" }
+    - { key: custom-keybindings/custom0/binding, value: "['{{ brave_web_app_key }}']" }
+    - { key: custom-list, value: "['custom0']" }
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - brave_autostart_app | length > 0
+    - brave_web_app_key | length > 0
+
+- name: Open no web app at login
+  ansible.builtin.file:
+    path: "/home/{{ primary_user }}/.config/autostart/brave-web-app.desktop"
+    state: absent
+  become: false
+  when: brave_autostart_app | length == 0
+
 # --- Local (non-syncing) preferences --------------------------------------
 # These have no managed-policy equivalent, so we edit only the specific dotted
 # keys in the relevant JSON file, leaving the rest intact. Most live in the

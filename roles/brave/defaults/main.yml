@@ -33,6 +33,15 @@ brave_extensions_extra: []
 # is taken over rather than duplicated.
 brave_web_apps: []
 
+# ID of a web app to open full screen at login; empty for none. It is the
+# 32-letter part of the launcher's name in ~/.local/share/applications, and
+# comes from the site's address, so it belongs in local.yml.
+brave_autostart_app: ""
+
+# Key that raises that app's window, or opens it again (an X keysym name);
+# empty for none. It becomes Cinnamon's only custom shortcut.
+brave_web_app_key: ""
+
 # RECOMMENDED policies go to /etc/brave/policies/recommended/brave.json: they
 # pre-set a default but leave the UI editable. The default search engine lives
 # here (not mandatory) so the Search settings page — including the private-window

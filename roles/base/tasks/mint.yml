@@ -53,6 +53,40 @@
     label: "{{ item.key }}"
   when: ansible_facts['os_family'] == "Debian"
 
+- name: Look for the user's keyrings
+  ansible.builtin.find:
+    paths: "/home/{{ primary_user }}/.local/share/keyrings"
+    patterns: "*.keyring"
+  register: base_keyrings
+  become: false
+  when: base_open_keyring | bool
+
+# gnome-keyring's plain text format, which it takes up when it next starts, so
+# at the next boot.
+- name: Create an unencrypted default keyring
+  ansible.builtin.copy:
+    dest: "/home/{{ primary_user }}/.local/share/keyrings/{{ item.name }}"
+    content: "{{ item.content }}"
+    mode: "0600"
+    force: false
+  become: false
+  loop:
+    - name: Default_keyring.keyring
+      content: |
+        [keyring]
+        display-name=Default keyring
+        ctime=0
+        mtime=0
+        lock-on-idle=false
+        lock-after=false
+    - name: default
+      content: Default_keyring
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - base_open_keyring | bool
+    - base_keyrings.files | default([]) | length == 0
+
 - name: Set the default video player (user MIME associations)
   community.general.ini_file:
     path: "/home/{{ primary_user }}/.config/mimeapps.list"
