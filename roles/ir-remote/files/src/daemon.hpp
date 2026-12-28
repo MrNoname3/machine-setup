@@ -2,6 +2,7 @@
 #include <filesystem>
 
 #include "buttonCode.hpp"
+#include "doublePress.hpp"
 #include "holdRepeater.hpp"
 #include "keyboard.hpp"
 #include "mapStore.hpp"
@@ -35,5 +36,6 @@ private:
   KeySink& sink;
   ButtonCodeReader reader;
   HoldRepeater repeater;
+  DoublePress doublePress;
   KeyAction lastAction; // A copy, as a reload may drop the button while its presses are still due.
 };

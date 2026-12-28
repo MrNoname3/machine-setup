@@ -133,10 +133,12 @@ void Daemon::onButton(const ButtonCode& code, Clock::time_point now) {
   const KeyAction* const action = maps.find(code);
   if(action == nullptr) {
     repeater.onCode(code, {}, now);
+    static_cast<void>(doublePress.onCode(code, {}, now));
     std::cerr << std::format("no map lists {}\n", code.toString());
     return;
   }
   lastAction = *action;
   sink.press(lastAction.keys);
+  if(doublePress.onCode(code, lastAction.doublePress, now)) { sink.press(lastAction.doublePress.keys); }
   repeater.onCode(code, lastAction.hold, now);
 }

@@ -26,6 +26,7 @@
 
 #include "buttonCode.hpp"
 #include "daemon.hpp"
+#include "doublePress.hpp"
 #include "holdRepeater.hpp"
 #include "keyNames.hpp"
 #include "mapStore.hpp"
@@ -155,6 +156,19 @@ namespace {
     expect(!repeater.getNextDue(), "nor one without a rule");
   }
 
+  void testDoublePress() {
+    DoublePress doublePress;
+    const DoubleRule rule{ .interval = milliseconds(700), .keys = { KEY_POWER } };
+    const Clock::time_point start = Clock::now();
+    expect(!doublePress.onCode(playPause, rule, start), "one press");
+    expect(doublePress.onCode(playPause, rule, start + milliseconds(700)), "a quick second one");
+    expect(!doublePress.onCode(playPause, rule, start + milliseconds(900)), "a third starts over");
+    expect(!doublePress.onCode(playPause, rule, start + milliseconds(1601)), "a slow press is a first one");
+    expect(!doublePress.onCode(volumeUp, rule, start + milliseconds(1700)), "another button is no second press");
+    expect(!doublePress.onCode(playPause, rule, start + milliseconds(1800)), "nor is one after another button");
+    expect(!doublePress.onCode(playPause, {}, start + milliseconds(1900)), "nor one without a rule");
+  }
+
   void testKeyNames() {
     expect(KeyNames::find("KEY_ESC") == KEY_ESC, "KEY_ESC");
     expect(KeyNames::find("KEY_PLAYPAUSE") == KEY_PLAYPAUSE, "KEY_PLAYPAUSE");
@@ -163,11 +177,13 @@ namespace {
 
   void testMapIsRead() {
     const std::expected<RemoteMap, std::string> map = parseText(
-        "# a comment\naddress 0x80d8\nhold-interval 505\n\n0x10 KEY_VOLUMEUP hold=4 # louder\n112 KEY_LEFTALT+KEY_F4\n");
+        "# a comment\naddress 0x80d8\nhold-interval 505\ndouble-interval 700\n\n0x10 KEY_VOLUMEUP hold=4 # louder\n112 KEY_LEFTALT+KEY_F4 double=KEY_LEFTCTRL+KEY_Q\n");
     expect(map.has_value() && (map->size() == 2U), "two buttons");
     const KeyAction& louder = map->at(volumeUp);
     expect((louder.keys == Keys{ KEY_VOLUMEUP }) && (louder.hold.presses == 4U) && (louder.hold.interval == milliseconds(505)), "the held button");
     expect(map->at(playPause).keys == Keys{ KEY_LEFTALT, KEY_F4 }, "the key combination");
+    const DoubleRule& twice = map->at(playPause).doublePress;
+    expect((twice.keys == Keys{ KEY_LEFTCTRL, KEY_Q }) && (twice.interval == milliseconds(700)), "the double press");
   }
 
   void testMapErrorsAreFound() {
@@ -186,6 +202,9 @@ namespace {
       address + "0x10 KEY_UP+",
       address + "0x10 KEY_UP hold=2",
       address + "0x10 KEY_UP KEY_DOWN",
+      address + "0x10 KEY_UP double=KEY_DOWN",
+      address + "double-interval 700\n0x10 KEY_UP double=",
+      address + "double-interval 700\n0x10 KEY_UP double=KEY_NOPE",
       address + "0x10 KEY_UP\n0x10 KEY_DOWN",
       address + "hold-interval 505\n0x10 KEY_UP hold=21",
       address + "hold-interval 505\n0x10 KEY_UP hold=2 hold=3",
@@ -211,7 +230,7 @@ namespace {
 
   void testDaemon() {
     const TemporaryDirectory directory;
-    directory.write("test.map", "address 0x80d8\nhold-interval 100\n0x10 KEY_VOLUMEUP hold=3\n0x70 KEY_PLAYPAUSE\n");
+    directory.write("test.map", "address 0x80d8\nhold-interval 100\ndouble-interval 700\n0x10 KEY_VOLUMEUP hold=3\n0x70 KEY_PLAYPAUSE double=KEY_POWER\n");
     const UniqueFd receiver(::posix_openpt(O_RDWR | O_NOCTTY), "posix_openpt");
     expect((::grantpt(receiver.get()) == 0) && (::unlockpt(receiver.get()) == 0), "pseudo-terminal");
     const std::string port = ::ptsname(receiver.get()); // NOLINT(concurrency-mt-unsafe): no other thread yet
@@ -225,6 +244,9 @@ namespace {
     try {
       send({ 0x80U, 0xd8U, 0x70U });
       expect(sink.take() == Keys{ KEY_PLAYPAUSE }, "a button presses its key");
+      send({ 0x80U, 0xd8U, 0x70U });
+      expect(sink.take() == Keys{ KEY_PLAYPAUSE }, "the second press has the button's key first");
+      expect(sink.take() == Keys{ KEY_POWER }, "then the double press's");
 
       send({ 0x80U, 0xd8U, 0x10U });
       for(uint32_t i = 0U; i < 2U; i++) {
@@ -269,6 +291,7 @@ int main(int argc, char** argv) {
     testReaderDropsACutOffCode();
     testHeldButtonRepeatsEvenly();
     testPressesByHandDoNotRepeat();
+    testDoublePress();
     testKeyNames();
     testMapIsRead();
     testMapErrorsAreFound();

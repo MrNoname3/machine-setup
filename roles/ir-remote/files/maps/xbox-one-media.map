@@ -2,16 +2,21 @@
 #
 #   address ADDRESS          the remote, for the buttons below it
 #   hold-interval MS         how often a held button sends its code again
-#   COMMAND KEY[+KEY...] [hold=N]
+#   double-interval MS       longest time between the two of a double press
+#   COMMAND KEY[+KEY...] [hold=N | double=KEY[+KEY...]]
 #
 # KEY is a name from linux/input-event-codes.h; the desktop sees only those
 # with a code below 248. hold=N presses the key N times per hold-interval
 # while the button is held. This remote's arrows and seek buttons send their
-# code once however long they are held.
+# code once however long they are held, and so does the Xbox button.
+# double=KEY presses KEY too, after the button's own key, on the second of two
+# quick presses; it is for a button that sends its code once while held.
 address 0x80d8
 hold-interval 505
+double-interval 700
 
-0x64 KEY_LEFTMETA             # Xbox: the desktop's menu
+# Xbox: the desktop's menu. Twice: the menu closes and the shutdown dialog opens.
+0x64 KEY_LEFTMETA double=KEY_POWER
 0x6e KEY_F                    # View: a web player's full screen
 0x6f KEY_COMPOSE              # Menu: context menu
 0x26 KEY_PROG1                # OneGuide: a desktop shortcut (XF86Launch1)

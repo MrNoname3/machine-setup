@@ -8,12 +8,14 @@
 #include <vector>
 
 #include "buttonCode.hpp"
+#include "doublePress.hpp"
 #include "holdRepeater.hpp"
 
 /// @brief What a button does.
 struct KeyAction {
   std::vector<uint16_t> keys; // Pressed in this order, released in reverse.
   HoldRule hold;
+  DoubleRule doublePress;
 };
 
 /// @brief The buttons of a map file. maps/xbox-one-media.map describes the format.
