@@ -13,6 +13,9 @@
 # chain: InRelease against the archive keyring, Sources against InRelease, the
 # .dsc against Sources, and its files against the .dsc.
 #
+# Exits with 3 when this kernel cannot have a tree: the archive no longer has
+# its source, or a patch does not apply to it. Any other failure is 1.
+#
 # Environment:
 #   MIRROR   Ubuntu archive (default http://archive.ubuntu.com/ubuntu)
 #   SRCPKG, SRCVER   the source package and version, instead of asking dpkg
@@ -26,6 +29,7 @@ MIRROR=${MIRROR:-http://archive.ubuntu.com/ubuntu}
 KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 die() { printf 'prepare.sh: %s\n' "$*" >&2; exit 1; }
+unsupported() { printf 'prepare.sh: %s\n' "$*" >&2; exit 3; }
 
 for t in curl gpgv xz patch python3 sha256sum tar; do
   command -v "${t}" >/dev/null || die "missing tool: ${t}"
@@ -65,7 +69,7 @@ check() { # check <sha256> <file>
 dsc=
 for pocket in updates security; do
   suite=${CODENAME}-${pocket}
-  curl -fsSL -o InRelease "${MIRROR}/dists/${suite}/InRelease" || continue
+  curl -fsSL -o InRelease "${MIRROR}/dists/${suite}/InRelease" || die "cannot fetch ${suite} InRelease"
   gpgv --keyring "${KEYRING}" InRelease 2>/dev/null || die "bad signature: ${suite} InRelease"
   sum=$(awk '/^SHA256:/ { p = 1; next } /^[^ ]/ { p = 0 }
     p && $3 == "main/source/Sources.xz" { print $1; exit }' InRelease)
@@ -78,7 +82,7 @@ for pocket in updates security; do
     c && p && v == ver && $3 ~ /\.dsc$/ { print d, $3, $1; exit }') || true
   [[ -n "${dsc}" ]] && break
 done
-[[ -n "${dsc}" ]] || die "${SRCPKG} ${SRCVER} is in neither ${CODENAME}-updates nor -security"
+[[ -n "${dsc}" ]] || unsupported "${SRCPKG} ${SRCVER} is in neither ${CODENAME}-updates nor -security"
 
 curl -fsSLO "${MIRROR}/${dir}/${dsc}"
 check "${dsum}" "${dsc}"
@@ -109,7 +113,7 @@ mkdir -p "${ROOT}"
 rm -rf "${DEST}.part"
 cp -a "${top}/drivers/gpu/drm/nouveau" "${DEST}.part"
 for p in "${HERE}"/0*.patch; do
-  (cd "${DEST}.part" && patch -p1 -s --no-backup-if-mismatch <"${p}") || die "does not apply: ${p##*/}"
+  (cd "${DEST}.part" && patch -p1 -s --no-backup-if-mismatch <"${p}") || unsupported "does not apply to ${SRCVER}: ${p##*/}"
 done
 series=$(echo "${SRCVER}" | cut -d. -f1-2)
 sed -e "s/@VERSION@/${DKMSVER}/" -e "s/@SERIES@/${series//./\\\\.}/" \

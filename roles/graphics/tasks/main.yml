@@ -392,16 +392,31 @@
         state: absent
       loop: "{{ nouveau_patched_stale }}"
 
+    # Exit code 3: this kernel cannot have a tree, as on a fresh install that
+    # still runs the installer's kernel. It keeps its stock nouveau, and the
+    # kernel hook below prepares the tree of the next kernel.
     - name: Prepare the DKMS source tree
       ansible.builtin.command: >-
         /usr/local/share/nouveau-patched/prepare.sh {{ ansible_facts['kernel'] }} /usr/src
       args:
         creates: "/usr/src/{{ nouveau_patched_dkms | replace('/', '-') }}/dkms.conf"
+      register: nouveau_patched_prepare
+      failed_when: nouveau_patched_prepare.rc | default(0) not in [0, 3]
+
+    - name: Warn that the running kernel keeps its stock nouveau
+      ansible.builtin.debug:
+        msg: >-
+          The nouveau patches do not support the running kernel
+          {{ ansible_facts['kernel'] }}
+          ({{ nouveau_patched_prepare.stderr_lines | last | default('no reason given') }}).
+          Upgrade the system, reboot into the new kernel and run this role again.
+      when: nouveau_patched_prepare.rc | default(0) == 3
 
     - name: Add the tree to DKMS
       ansible.builtin.command: dkms add {{ nouveau_patched_dkms }}
       args:
         creates: "/var/lib/dkms/{{ nouveau_patched_dkms }}/source"
+      when: nouveau_patched_prepare.rc | default(0) != 3
 
     - name: Check whether the module is installed for its kernels
       ansible.builtin.command: dkms status {{ nouveau_patched_dkms }} -k {{ item }}
@@ -409,13 +424,16 @@
       register: nouveau_patched_status
       changed_when: false
       check_mode: false
+      when: nouveau_patched_prepare.rc | default(0) != 3
 
     - name: Build and install the module for its kernels
       ansible.builtin.command: dkms install {{ nouveau_patched_dkms }} -k {{ item.item }}
       loop: "{{ nouveau_patched_status.results }}"
       loop_control:
         label: "{{ item.item }}"
-      when: "': installed' not in item.stdout"
+      when:
+        - item is not skipped
+        - "': installed' not in item.stdout"
       changed_when: true
       notify: Update initramfs
 
@@ -431,6 +449,7 @@
         /usr/local/share/nouveau-patched/kernel-postinst.sh {{ ansible_facts['kernel'] }}
       register: nouveau_patched_pruned
       changed_when: nouveau_patched_pruned.stdout | length > 0
+      when: nouveau_patched_prepare.rc | default(0) != 3
 
     # nouveau reads its config at load, and applies the pstate again whenever
     # the GPU comes back from runtime power-off.
