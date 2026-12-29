@@ -21,4 +21,5 @@ case "$0" in
       [ -z "${clients}" ] || kill -9 ${clients} 2>/dev/null
     fi
     ;;
+  *) ;;
 esac

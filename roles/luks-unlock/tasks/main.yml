@@ -1,10 +1,9 @@
 ---
 # luks-unlock role: remote unlock via dropbear in the initramfs (over SSH), and
 # on a host with luks_unlock_usb_label, unlock with a key on a USB stick.
-# Networking is configured via the kernel ip= parameter (the documented
-# dropbear-initramfs method) over the built-in ethernet port; the NIC driver is
-# in the stock initramfs (MODULES=most), no special handling needed. The remote
-# unlock takes the LUKS passphrase (typed via cryptroot-unlock). Only PUBLIC
+# The network is dropbear's own DHCP over the built-in ethernet port; the NIC
+# driver is in the stock initramfs (MODULES=most), no special handling needed.
+# The remote unlock takes the LUKS passphrase (typed via cryptroot-unlock). Only PUBLIC
 # keys live in the repo.
 
 - name: Install dropbear-initramfs
@@ -56,21 +55,21 @@
     group: root
     mode: "0644"
 
-- name: Remove the old conf.d IP setting (superseded by the kernel ip= parameter)
+- name: Remove the old conf.d IP setting (dropbear asks by DHCP on its own)
   ansible.builtin.file:
     path: /etc/initramfs-tools/conf.d/dropbear-ip
     state: absent
   notify: Rebuild initramfs
 
-- name: Enable initramfs networking (DHCP) via the kernel cmdline
-  # The unlock IP is pinned by a DHCP reservation on the router (MAC -> fixed
-  # address), so the initramfs and the booted system both get the same address.
-  # Keeping ip=dhcp here is generic and interface-agnostic.
-  # NOTE: the router reservation is an external dependency, not in this repo.
+# Without an ip= parameter dropbear's script asks for an address by DHCP, in
+# the background. With one the initramfs asks a second time once the root is
+# mounted, and the boot waits for it: up to 30 s when the two get in each
+# other's way. The unlock address is pinned by a DHCP reservation on the router.
+- name: Leave the network of the initramfs to dropbear
   ansible.builtin.lineinfile:
     path: /etc/default/grub
     regexp: '^GRUB_CMDLINE_LINUX='
-    line: 'GRUB_CMDLINE_LINUX="ip=dhcp"'
+    line: 'GRUB_CMDLINE_LINUX=""'
   notify: Update grub
   when: ansible_facts['os_family'] == "Debian"
 

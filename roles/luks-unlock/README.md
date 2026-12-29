@@ -13,9 +13,10 @@ authorizes.
 ## What the role does
 
 - Installs `dropbear-initramfs` and authorizes the unlock SSH key for it.
-- Sets `ip=dhcp` on the kernel command line (the documented dropbear-initramfs
-  method) and rebuilds the initramfs/grub via handlers. The NIC driver needs no
-  special handling — the stock initramfs (`MODULES=most`) already carries it.
+- Keeps `ip=` off the kernel command line: dropbear gets an address by DHCP
+  without it, and with it the boot waits for a second one. The initramfs and
+  grub are rebuilt via handlers. The NIC driver needs no special handling — the
+  stock initramfs (`MODULES=most`) already carries it.
 - Ends a DHCP client that is still running when the disk is already open, as
   with a key stick ([dropbear-stop.sh](files/dropbear-stop.sh)), and has
   NetworkManager identify itself as the initramfs does.
