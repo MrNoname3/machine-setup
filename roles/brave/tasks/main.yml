@@ -252,6 +252,8 @@
 # keys in the relevant JSON file, leaving the rest intact. Most live in the
 # profile's Preferences; a few (e.g. Widevine opt-in) live in the browser-wide
 # Local State. Brave rewrites both on exit, so we skip the edit while it runs.
+# Before Brave's first start neither file exists; one made here with only these
+# keys is what the new profile starts from.
 - name: Check whether Brave is currently running
   ansible.builtin.command: pgrep -x brave
   register: brave_running
@@ -267,10 +269,11 @@
       - |
         import json, os, sys
         path, desired = sys.argv[1], json.loads(sys.argv[2])
-        if not os.path.exists(path):
-            print('OK'); sys.exit(0)
-        with open(path) as f:
-            prefs = json.load(f)
+        os.umask(0o077)
+        prefs = {}
+        if os.path.exists(path):
+            with open(path) as f:
+                prefs = json.load(f)
         MISS = object()
         def current(node, dotted):
             for part in dotted.split('.'):
@@ -289,6 +292,7 @@
                 assign(prefs, key, value)
                 changed = True
         if changed:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'w') as f:
                 json.dump(prefs, f, separators=(',', ':'))
         print('CHANGED' if changed else 'OK')
