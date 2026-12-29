@@ -17,6 +17,15 @@ if [[ $(gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
   exit 0
 fi
 
+# A web player hides the pointer only once it has moved, so it goes from the
+# middle of the screen, where a session starts it, to the corner.
+corner="(() => { const C = imports.gi.Clutter;
+  C.get_default_backend().get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE)
+    .notify_absolute_motion(imports.gi.GLib.get_monotonic_time(), global.screen_width - 1, global.screen_height - 1);
+  return true; })()"
+gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+  --method org.Cinnamon.Eval "${corner}" >/dev/null 2>&1 || true
+
 # Brave installs the app at its first ordinary start and quits at once when
 # asked for one it does not have, so without the launcher it starts plainly.
 if [[ -e ~/.local/share/applications/brave-${id}-Default.desktop ]]; then
