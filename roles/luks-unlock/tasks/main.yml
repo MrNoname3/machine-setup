@@ -31,6 +31,31 @@
     mode: "0600"
   notify: Rebuild initramfs
 
+- name: Stop waiting for the network once the disk is open
+  ansible.builtin.blockinfile:
+    path: /etc/dropbear/initramfs/dropbear.conf
+    block: "{{ lookup('ansible.builtin.file', 'dropbear-stop.sh') }}"
+    marker: "# {mark} luks-unlock role"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Rebuild initramfs
+
+# The initramfs names itself to the DHCP server by its MAC address. The booted
+# system does the same, so that it gets the same address even when it never
+# saw a lease from the initramfs.
+- name: Identify wired connections by the MAC address
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/luks-unlock-client-id.conf
+    content: |
+      # Managed by Ansible (luks-unlock role)
+      [connection-wired-client-id]
+      match-device=type:ethernet
+      ipv4.dhcp-client-id=mac
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Remove the old conf.d IP setting (superseded by the kernel ip= parameter)
   ansible.builtin.file:
     path: /etc/initramfs-tools/conf.d/dropbear-ip

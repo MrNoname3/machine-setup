@@ -16,6 +16,9 @@ authorizes.
 - Sets `ip=dhcp` on the kernel command line (the documented dropbear-initramfs
   method) and rebuilds the initramfs/grub via handlers. The NIC driver needs no
   special handling — the stock initramfs (`MODULES=most`) already carries it.
+- Ends a DHCP client that is still running when the disk is already open, as
+  with a key stick ([dropbear-stop.sh](files/dropbear-stop.sh)), and has
+  NetworkManager identify itself as the initramfs does.
 - Removes a force-load of USB-ethernet drivers from the initramfs, which an
   earlier setup added.
 
@@ -86,7 +89,12 @@ sgdisk --zap-all "$stick"
 sgdisk --new=1:0:+1M --change-name=1:<label> "$stick"
 dd if=/dev/urandom of="$stick-part1" bs=512 count=1 conv=fsync
 cryptsetup luksAddKey --new-keyfile-size=512 /dev/<luks-partition> "$stick-part1"
+cryptsetup config --priority prefer --key-slot <new slot> /dev/<luks-partition>
 ```
+
+The last command has the stick's slot tried first: each other slot before it
+costs a key derivation, about two seconds on an old CPU. `cryptsetup luksDump`
+shows the new slot's number.
 
 To revoke a lost stick: `cryptsetup --verbose open --test-passphrase
 /dev/<luks-partition>` names the slot of each passphrase you still have. The
