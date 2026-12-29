@@ -55,6 +55,7 @@ base_autostart_hidden:
   - mintreport
   - mintupdate
   - cinnamon-settings-daemon-wacom   # no Wacom tablet
+  - blueman   # no Bluetooth adapter
   - geoclue-demo-agent   # nothing asks for the location; it outlives a logout
 
 # Its icon shows when there is no CUPS to ask, too.
@@ -66,6 +67,7 @@ ir_remote_maps:
 
 base_units_disabled:
   - motd-news.timer             # news for the terminal's login message
+  - blueman-mechanism.service   # no Bluetooth adapter
   - gpu-manager.service         # sets up NVIDIA's driver; the login screen waits for it
 
 # The Jellyfin web app's launcher is named after its ID, from local.yml.
@@ -200,6 +202,12 @@ flatpak_apps:
 # group's other Steam ports serve a Steam client, which is not here.
 firewall_allowed_extra:
   - { port: "27036", proto: udp, comment: "Steam Link discovery" }
+
+# The CPU has no AES instructions, so dm-crypt decrypts reads in its
+# workqueue, spread over the cores; writes still skip it.
+system_disk_luks_options:
+  - discard
+  - no-write-workqueue
 
 # A USB stick unlocks the disk at boot, as the TV has no keyboard.
 luks_unlock_usb_label: unlock-media
