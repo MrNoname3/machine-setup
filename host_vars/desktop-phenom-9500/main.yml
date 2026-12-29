@@ -2,8 +2,8 @@
 # Per-host settings for desktop-phenom-9500: a Phenom X4 9500 on an ASUS
 # M3N78 PRO with a GeForce 9800 GT on nouveau (the nouveau_tesla group),
 # running Linux Mint with Cinnamon on LUKS and btrfs (tools/mint-install).
-# A media PC by the TV: Jellyfin, Steam Link and a browser, with remote
-# maintenance; no games, no file sync, no VPN, no development tools.
+# A media PC by the TV: Jellyfin and a browser, with remote maintenance;
+# no games, no file sync, no VPN, no development tools.
 #
 # Machine-local values (ssh_port, the Jellyfin web app) live in local.yml next
 # to this file — untracked by git (see the pre_tasks in site.yml).
@@ -14,7 +14,6 @@ roles_enabled:
   - hostname       # the inventory name as hostname (needs root)
   - ssh-access
   - brave
-  - flatpaks       # Steam Link (flatpak_apps below)
   - luks-unlock
   - graphics       # patched nouveau and the video firmware (nouveau_tesla)
   - patched-debs   # Mesa and Xwayland with the local patches (nouveau_tesla)
@@ -74,7 +73,7 @@ base_units_disabled:
 base_panel_launchers: >-
   {{ ['brave-browser.desktop']
      + (['brave-' ~ brave_autostart_app ~ '-Default.desktop'] if brave_autostart_app is defined else [])
-     + ['nemo.desktop', 'com.valvesoftware.SteamLink.desktop:flatpak'] }}
+     + ['nemo.desktop'] }}
 
 # The remote's OneGuide button (PROG1 in its map) brings Jellyfin back.
 brave_web_app_key: XF86Launch1
@@ -99,7 +98,6 @@ packages_present:
   - xed                          # the default text editor (above)
   - numlockx                     # turn NumLock on at the LightDM greeter / boot
   - yaru-theme-icon              # Yaru cursor set (base role selects it via dconf)
-  - flatpak                      # the flatpaks role (Mint ships it; listed for clarity)
 
 packages_absent:
   - ansible
@@ -195,13 +193,8 @@ packages_absent:
   - ecryptfs-utils
   - libecryptfs1
 
-flatpak_apps:
-  - com.valvesoftware.SteamLink  # streams games from the desktop's Steam
-
-# Steam Link finds the desktop by a broadcast, answered on this port. The mint
-# group's other Steam ports serve a Steam client, which is not here.
-firewall_allowed_extra:
-  - { port: "27036", proto: udp, comment: "Steam Link discovery" }
+# No Steam here: the mint group's Steam ports stay closed.
+firewall_allowed_extra: []
 
 # The CPU has no AES instructions, so dm-crypt decrypts reads in its
 # workqueue, spread over the cores; writes still skip it.

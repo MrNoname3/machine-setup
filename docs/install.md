@@ -79,8 +79,7 @@ the machine.
    nouveau, the video firmware and the dropbear initramfs take effect only then.
 5. **Follow-ups**: the Jellyfin web app in `local.yml` (`brave_web_apps`,
    `brave_autostart_app`); the USB stick that unlocks the disk
-   ([luks-unlock](../roles/luks-unlock/README.md#unlocking-with-a-usb-stick));
-   pair Steam Link with the desktop's Steam.
+   ([luks-unlock](../roles/luks-unlock/README.md#unlocking-with-a-usb-stick)).
 
 ## tablet-lenovo-miix-2-8 (Debian + Phosh)
 
