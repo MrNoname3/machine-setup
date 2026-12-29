@@ -1,0 +1,89 @@
+#!/bin/bash
+# nouveau-fan TEMP:DUTY...: run the graphics card's fan by a curve of its own,
+# in place of nouveau's, which raises the speed with every degree above 40 °C.
+# nouveau-fan auto: give the fan back to nouveau.
+#
+# The points are in rising order, in °C and percent; between two of them the
+# duty is interpolated. nouveau's own protection stays: at its fan boost
+# threshold (90 °C) it sets 100 % and takes the fan back.
+set -euo pipefail
+
+# How far the card has to cool before the fan slows down.
+hysteresis=6
+
+shopt -s nullglob
+find_card() {
+  local name
+  for name in "${HWMON_ROOT:-/sys/class/hwmon}"/hwmon*/name; do
+    if [[ $(<"${name}") == nouveau ]] && [[ -e ${name%/name}/pwm1 ]]; then
+      card=${name%/name}
+      return 0
+    fi
+  done
+  return 1
+}
+
+# duty_at TEMP: sets duty.
+duty_at() {
+  local t=$1 i t0 d0 t1 d1
+  duty=${duties[0]}
+  for ((i = 0; i < ${#temps[@]}; i++)); do
+    if ((t < temps[i])); then
+      if ((i > 0)); then
+        t0=${temps[i - 1]} d0=${duties[i - 1]} t1=${temps[i]} d1=${duties[i]}
+        duty=$((d0 + (t - t0) * (d1 - d0) / (t1 - t0)))
+      fi
+      return
+    fi
+    duty=${duties[i]}
+  done
+}
+
+if [[ ${1-} == auto ]]; then
+  if find_card; then echo 2 >"${card}/pwm1_enable"; fi
+  exit 0
+fi
+
+temps=() duties=()
+for point in "$@"; do
+  if [[ ! ${point} =~ ^([1-9][0-9]?):([1-9][0-9]?|100)$ ]] ||
+    { ((${#temps[@]} > 0)) && ((BASH_REMATCH[1] <= temps[-1] || BASH_REMATCH[2] < duties[-1])); }; then
+    echo "nouveau-fan: bad point \"${point}\"" >&2
+    exit 2
+  fi
+  temps+=("${BASH_REMATCH[1]}") duties+=("${BASH_REMATCH[2]}")
+done
+if ((${#temps[@]} < 2)); then echo "usage: nouveau-fan TEMP:DUTY TEMP:DUTY... | auto" >&2; exit 2; fi
+
+for ((i = 0; i < 30; i++)); do
+  if find_card; then break; fi
+  sleep 1
+done
+if [[ -z ${card-} ]]; then echo "nouveau-fan: no nouveau card with a fan" >&2; exit 1; fi
+
+# The driver raises every duty below its minimum to it.
+echo "${duties[0]}" >"${card}/pwm1_min"
+
+current=0
+while true; do
+  temp=$(($(<"${card}/temp1_input") / 1000))
+  mode=$(<"${card}/pwm1_enable")
+  # Any other mode after the first round is nouveau's fan boost, left alone
+  # until the card has cooled below the curve's last point.
+  if ((mode != 1)) && ((current == 0 || temp <= temps[-1] - hysteresis)); then
+    echo 1 >"${card}/pwm1_enable"
+    mode=1 current=0
+  fi
+  if ((mode == 1)); then
+    duty_at "${temp}"
+    if ((duty < current)); then
+      duty_at $((temp + hysteresis))
+      if ((duty > current)); then duty=${current}; fi
+    fi
+    if ((duty != current)); then
+      echo "${duty}" >"${card}/pwm1"
+      current=${duty}
+    fi
+  fi
+  sleep "${NOUVEAU_FAN_PERIOD:-2}"
+done

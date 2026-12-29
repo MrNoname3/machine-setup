@@ -65,6 +65,10 @@ nouveau_patched: false
 # A GPU without that pstate, or without reclocking, stays at its boot clocks.
 nouveau_pstate: ""
 
+# The fan curve of a card on nouveau, as "TEMP:DUTY" points in °C and percent
+# (files/nouveau-fan.sh). Empty leaves the fan to nouveau.
+nouveau_fan_curve: []
+
 # The firmware of the video decoders of GeForce 8 to 300 and later cards,
 # extracted on the host from NVIDIA's 340 driver (it may not be redistributed)
 # into /lib/firmware/nouveau. Without it nouveau leaves video decoding off.

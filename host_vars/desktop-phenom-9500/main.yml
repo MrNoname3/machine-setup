@@ -33,6 +33,10 @@ roles_enabled:
 base_kernel_args:
   - hpet=disable
 
+# The 9800 GT's fan whines from about 40 %. A film keeps the card near 45 °C at
+# 25 %, so the fan speeds up only under a load a media PC rarely sees.
+nouveau_fan_curve: ["60:25", "70:35", "80:60", "88:100"]
+
 base_session: cinnamon-wayland
 # sudo asks for the password, as the machine logs in by itself; a run takes it
 # once (docs/apply.md).

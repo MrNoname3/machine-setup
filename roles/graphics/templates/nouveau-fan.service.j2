@@ -1,0 +1,11 @@
+[Unit]
+Description=Fan curve of the nouveau graphics card
+
+[Service]
+ExecStart=/usr/local/bin/nouveau-fan {{ nouveau_fan_curve | join(' ') }}
+ExecStopPost=/usr/local/bin/nouveau-fan auto
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

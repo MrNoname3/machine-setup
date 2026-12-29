@@ -7,6 +7,12 @@
   ansible.builtin.command: update-initramfs -u -k all
   changed_when: true
 
+- name: Restart nouveau-fan
+  ansible.builtin.systemd_service:
+    name: nouveau-fan.service
+    state: restarted
+    daemon_reload: true
+
 - name: Reload systemd
   ansible.builtin.systemd_service:
     daemon_reload: true

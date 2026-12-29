@@ -26,7 +26,8 @@ a card can move to any host with `nouveau_patched: true` and get what it needs
 there. `nouveau_pstate` picks the level nouveau sets at load and after each
 runtime resume, by the card's own pstate ids below; a card without that pstate
 stays at its boot clocks. `nouveau_copy_engines: false` leaves buffer moves to
-the graphics engine's M2MF.
+the graphics engine's M2MF. `nouveau_fan_curve` runs the fan by a curve of the
+host's own ([nouveau-fan.sh](files/nouveau-fan.sh)).
 
 | Card | GPU (PCI id) | Patches | pstates, core/memory MHz | Notes |
 |---|---|---|---|---|

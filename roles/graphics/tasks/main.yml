@@ -451,6 +451,63 @@
       when: nouveau_config | length == 0
       notify: Update initramfs
 
+- name: Run the nouveau card's fan by a curve of its own
+  when:
+    - ansible_facts['os_family'] == "Debian"
+    - nouveau_fan_curve | length > 0
+  block:
+    - name: Install the fan script
+      ansible.builtin.copy:
+        src: nouveau-fan.sh
+        dest: /usr/local/bin/nouveau-fan
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart nouveau-fan
+
+    - name: Install the fan service
+      ansible.builtin.template:
+        src: nouveau-fan.service.j2
+        dest: /etc/systemd/system/nouveau-fan.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart nouveau-fan
+
+    - name: Enable the fan service
+      ansible.builtin.systemd_service:
+        name: nouveau-fan.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: not ansible_check_mode
+
+- name: Leave the fan to nouveau
+  when:
+    - ansible_facts['os_family'] == "Debian"
+    - nouveau_fan_curve | length == 0
+  block:
+    - name: Check for the fan service
+      ansible.builtin.stat:
+        path: /etc/systemd/system/nouveau-fan.service
+      register: nouveau_fan_unit
+
+    - name: Stop the fan service
+      ansible.builtin.systemd_service:
+        name: nouveau-fan.service
+        enabled: false
+        state: stopped
+      when: nouveau_fan_unit.stat.exists
+
+    - name: Remove the fan service
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/nouveau-fan.service
+        - /usr/local/bin/nouveau-fan
+      notify: Reload systemd
+
 # A host whose card no longer needs the patches goes back to the kernel's nouveau.
 - name: Remove nouveau's local patches
   when:
