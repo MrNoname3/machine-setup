@@ -66,6 +66,7 @@ ir_remote_maps:
 
 base_units_disabled:
   - motd-news.timer             # news for the terminal's login message
+  - gpu-manager.service         # sets up NVIDIA's driver; the login screen waits for it
 
 # The Jellyfin web app's launcher is named after its ID, from local.yml.
 base_panel_launchers: >-
