@@ -190,6 +190,18 @@
         mode: "0644"
       register: system_updates_failed_unit
 
+    # Only the two units read it, through APT_CONFIG. By default apt-get gives
+    # up at once when another package manager holds the lock.
+    - name: Let the automatic runs wait for another package manager
+      ansible.builtin.copy:
+        dest: /etc/apt/system-updates.conf
+        content: |
+          // Managed by Ansible (system-updates role)
+          DPkg::Lock::Timeout "{{ system_updates_lock_timeout }}";
+        owner: root
+        group: root
+        mode: "0644"
+
     - name: Ensure the upgrade unit's drop-in directory exists
       ansible.builtin.file:
         path: /etc/systemd/system/mintupdate-automation-upgrade.service.d
@@ -206,11 +218,13 @@
           ConditionACPower=true
 
           [Service]
+          Environment=APT_CONFIG=/etc/apt/system-updates.conf
           ExecStartPre=/usr/local/libexec/system-updates-snapshot {{ system_updates_upgrade_snapshots }}
           ExecStartPost=/usr/local/libexec/system-updates-check
           ExecStartPost=/usr/local/libexec/system-updates-kernels
           # apt-get keeps every package it downloads; a rollback restores the snapshot instead.
-          ExecStartPost=/usr/bin/apt-get clean
+          # It does not wait for a download in progress; the next run cleans up.
+          ExecStartPost=-/usr/bin/apt-get clean
         owner: root
         group: root
         mode: "0644"
@@ -227,6 +241,7 @@
         dest: /etc/systemd/system/mintupdate-automation-autoremove.service.d/system-updates.conf
         content: |
           [Service]
+          Environment=APT_CONFIG=/etc/apt/system-updates.conf
           ExecStartPost=/usr/local/libexec/system-updates-headers
         owner: root
         group: root
@@ -242,7 +257,9 @@
 
     # Update Manager's own switch (Preferences > Automation): a flag file plus
     # the timer, so its window shows the same state.
-    - name: Check Update Manager's automation flags
+    # A first enable starts an overdue upgrade at once, so a handler does it,
+    # when the play's own package work is over.
+    - name: Check that automatic upgrades and removals are on
       ansible.builtin.stat:
         path: /var/lib/linuxmint/mintupdate-automatic-{{ item.flag }}-enabled
       loop:
@@ -251,14 +268,8 @@
       loop_control:
         label: "{{ item.automation }}"
       register: system_updates_flags
-
-    - name: Turn on automatic upgrades and removals
-      ansible.builtin.command: mintupdate-automation {{ item.item.automation }} enable
-      loop: "{{ system_updates_flags.results }}"
-      loop_control:
-        label: "{{ item.item.automation }}"
-      when: not item.stat.exists
-      changed_when: true
+      changed_when: not system_updates_flags.stat.exists
+      notify: Turn on automatic upgrades and removals
 
     # Update Manager's automation upgrades packages only; its window updates
     # Flatpaks and Cinnamon spices when it runs, and its autostart is off on

@@ -20,6 +20,10 @@ system_updates_snapshot_exclude:
 system_updates_snapshot_subvolumes:
   - { path: /var/lib/flatpak, subvolume: "@flatpak" }
 
+# How long an automatic upgrade or removal waits for another package manager to
+# finish, in seconds.
+system_updates_lock_timeout: 1800
+
 # Bazzite: how often uupd tries again while the machine is too busy to update,
 # and for how long after the first try (systemd time spans); the number of
 # starts allowed in that window is at least window / interval + 1.
