@@ -2,6 +2,7 @@
 # Extensions mirrored from the desktop's VS Code (installed idempotently).
 vscode_extensions:
   - anthropic.claude-code
+  - bernhard-42.ocp-cad-viewer  # shows the build123d models of the 3d-models repository
   - mhutchie.git-graph
   - ms-python.debugpy
   - ms-python.python
