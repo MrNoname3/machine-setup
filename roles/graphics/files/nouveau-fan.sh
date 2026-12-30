@@ -11,6 +11,13 @@ set -euo pipefail
 # How far the card has to cool before the fan slows down.
 hysteresis=6
 
+# A duty that keeps a turning fan going may not start one that stands still:
+# the kick does. A fan twitching in place can read as a few hundred rpm.
+kick_duty=60
+stalled_rpm=600
+# Rounds between two kicks, so that a fan that cannot turn is not kicked nonstop.
+kick_every=30
+
 shopt -s nullglob
 find_card() {
   local name
@@ -39,6 +46,20 @@ duty_at() {
   done
 }
 
+# kick: sets current to the duty it leaves behind.
+kick() {
+  echo "${kick_duty}" >"${card}/pwm1"
+  current=${kick_duty} since_kick=0
+  sleep "${NOUVEAU_FAN_KICK:-4}"
+}
+
+# A card without a speed reading never counts as stalled.
+stalled() {
+  local rpm
+  rpm=$(cat "${card}/fan1_input" 2>/dev/null) || return 1
+  ((rpm < stalled_rpm))
+}
+
 if [[ ${1-} == auto ]]; then
   if find_card; then echo 2 >"${card}/pwm1_enable"; fi
   exit 0
@@ -64,7 +85,7 @@ if [[ -z ${card-} ]]; then echo "nouveau-fan: no nouveau card with a fan" >&2; e
 # The driver raises every duty below its minimum to it.
 echo "${duties[0]}" >"${card}/pwm1_min"
 
-current=0
+current=0 since_kick=0 slow=0
 while true; do
   temp=$(($(<"${card}/temp1_input") / 1000))
   mode=$(<"${card}/pwm1_enable")
@@ -74,7 +95,15 @@ while true; do
     echo 1 >"${card}/pwm1_enable"
     mode=1 current=0
   fi
+  if ((current == 0)); then kick; fi
   if ((mode == 1)); then
+    # One slow reading may be a missed pulse; two in a row are a stall.
+    if stalled; then slow=$((slow + 1)); else slow=0; fi
+    if ((slow >= 2 && since_kick >= kick_every)); then
+      echo "nouveau-fan: the fan stands still at ${current} %, kicking it"
+      kick
+    fi
+    since_kick=$((since_kick + 1))
     duty_at "${temp}"
     if ((duty < current)); then
       duty_at $((temp + hysteresis))
