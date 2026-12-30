@@ -17,6 +17,12 @@ kick_duty=60
 stalled_rpm=600
 # Rounds between two kicks, so that a fan that cannot turn is not kicked nonstop.
 kick_every=30
+# The duty falls by this much a round: a cold fan stops when a kick ends at once.
+fall_step=2
+# After a stall the duty stays this far above the one it stalled at, for this
+# many rounds, by when the bearing has warmed up.
+hold_step=5
+hold_rounds=300
 
 shopt -s nullglob
 find_card() {
@@ -85,7 +91,7 @@ if [[ -z ${card-} ]]; then echo "nouveau-fan: no nouveau card with a fan" >&2; e
 # The driver raises every duty below its minimum to it.
 echo "${duties[0]}" >"${card}/pwm1_min"
 
-current=0 since_kick=0 slow=0
+current=0 since_kick=0 slow=0 hold=0 hold_left=0
 while true; do
   temp=$(($(<"${card}/temp1_input") / 1000))
   mode=$(<"${card}/pwm1_enable")
@@ -100,7 +106,9 @@ while true; do
     # One slow reading may be a missed pulse; two in a row are a stall.
     if stalled; then slow=$((slow + 1)); else slow=0; fi
     if ((slow >= 2 && since_kick >= kick_every)); then
-      echo "nouveau-fan: the fan stands still at ${current} %, kicking it"
+      hold=$((current + hold_step)) hold_left=${hold_rounds}
+      if ((hold > kick_duty)); then hold=${kick_duty}; fi
+      echo "nouveau-fan: the fan stands still at ${current} %, kicking it, then ${hold} %"
       kick
     fi
     since_kick=$((since_kick + 1))
@@ -109,6 +117,11 @@ while true; do
       duty_at $((temp + hysteresis))
       if ((duty > current)); then duty=${current}; fi
     fi
+    if ((hold_left > 0)); then
+      hold_left=$((hold_left - 1))
+      if ((duty < hold)); then duty=${hold}; fi
+    fi
+    if ((duty < current - fall_step)); then duty=$((current - fall_step)); fi
     if ((duty != current)); then
       echo "${duty}" >"${card}/pwm1"
       current=${duty}
