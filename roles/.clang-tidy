@@ -1,4 +1,4 @@
-# clang-tidy's checks for the daemon; scripts/check.sh and the editor both read this file.
+# clang-tidy's checks for the C++ of the roles; scripts/check-cpp.sh and the editor both read this file.
 Checks: >
   clang-analyzer-*,
   readability-*,

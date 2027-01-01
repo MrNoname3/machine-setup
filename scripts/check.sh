@@ -14,7 +14,7 @@
 # untracked .secret-patterns.local. This repository's own steps lint the
 # Python scripts that have no .py, render the CI runner's config with and
 # without limits, run the iwlwifi-akm-patch and ai-re tests, and check
-# ir-remote's C++ where there is a g++.
+# the roles' C++ where there is a g++.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/gate.sh
@@ -61,14 +61,15 @@ python3 -I -m unittest discover -s roles/ai-stack/tests -p 'test_*.py'
 echo "OK"
 
 # A host without a compiler leaves this to CI, which installs one.
-step "ir-remote C++ checks"
+step "C++ checks"
+cpp_roles=(ir-remote)
 if ! command -v g++ >/dev/null && [[ -n "${CI:-}" ]]; then
   sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++ make >/dev/null
 fi
 if command -v g++ >/dev/null; then
-  roles/ir-remote/tests/check.sh
+  for role in "${cpp_roles[@]}"; do scripts/check-cpp.sh "${role}"; done
 else
-  echo "SKIPPED: no g++ here; run roles/ir-remote/tests/check.sh where there is one"
+  echo "SKIPPED: no g++ here; run scripts/check-cpp.sh ROLE where there is one (${cpp_roles[*]})"
 fi
 
 gate_done

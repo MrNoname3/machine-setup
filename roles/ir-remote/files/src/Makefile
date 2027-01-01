@@ -1,7 +1,8 @@
 # Builds ir-remote with g++ 13 or newer and the kernel headers alone.
 #
-#   make          the daemon
-#   make test     the tests, under the address and undefined-behaviour sanitizers
+#   make            the daemon
+#   make test       the tests, under the address and undefined-behaviour sanitizers
+#   make generated  the sources made by the build
 VPATH := $(dir $(lastword $(MAKEFILE_LIST)))
 CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
@@ -11,7 +12,9 @@ HEADERS := $(notdir $(wildcard $(VPATH)*.hpp))
 ir-remote: main.cpp $(LIBRARY) $(HEADERS) keyNames.inc
 	$(CXX) $(CXXFLAGS) -O2 -I. -o $@ $(filter %.cpp,$^)
 
-.PHONY: test
+.PHONY: test generated
+generated: keyNames.inc
+
 test: ir-remote-test
 	./ir-remote-test $(VPATH)../maps
 

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# The checks of ir-remote's C++: clang-format, clang-tidy, and the tests under
-# the sanitizers. Needs g++ 13 or newer and the repository's .venv.
+# The checks of a role's C++ program: clang-format, clang-tidy, and the tests
+# under the sanitizers. Needs g++ 13 or newer, the libraries the program uses
+# and the repository's .venv.
 #
-#   ./roles/ir-remote/tests/check.sh
+#   ./scripts/check-cpp.sh ROLE
 #
-# scripts/check.sh runs it where there is a g++; an agent whose host has none
-# runs it in its own sandbox.
+# The role keeps its source in files/src, with a Makefile whose targets are
+# "test" and "generated" (the sources made by the build), and its tests in
+# tests/. scripts/check.sh runs this where there is a g++; an agent whose host
+# has none runs it in its own sandbox.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
-role=roles/ir-remote
+if [[ $# -ne 1 ]]; then echo "usage: $0 ROLE" >&2; exit 2; fi
+cd "$(dirname "$0")/.."
+role=roles/$1
 build=$(mktemp -d)
 trap 'rm -rf -- "${build}"' EXIT
 mapfile -t sources < <(find "${role}" -name '*.cpp')
@@ -18,9 +22,9 @@ mapfile -t headers < <(find "${role}" -name '*.hpp')
 # where .venv was built.
 clang_tool() { echo .venv/lib/python3*/site-packages/"$1"; }
 "$(clang_tool clang_format/data/bin/clang-format)" --dry-run --Werror "${sources[@]}" "${headers[@]}"
-echo "clang-format: OK"
+echo "$1 clang-format: OK"
 
-make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" keyNames.inc
+make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" generated
 make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" test 2>"${build}/test.log" &
 tests=$!
 
@@ -34,9 +38,9 @@ printf '%s\0' "${sources[@]}" |
     >"${build}/tidy.log" 2>&1 || tidy=$?
 if [[ ${tidy} -ne 0 ]]; then
   cat "${build}/tidy.log" >&2
-  echo "clang-tidy: FAILED" >&2
+  echo "$1 clang-tidy: FAILED" >&2
 else
-  echo "clang-tidy: OK"
+  echo "$1 clang-tidy: OK"
 fi
 
 if ! wait "${tests}"; then
