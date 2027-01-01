@@ -236,6 +236,9 @@
     - role: ir-remote
       when: "'ir-remote' in (roles_enabled | default([]))"
       tags: ir-remote
+    - role: ambient-light
+      when: "'ambient-light' in (roles_enabled | default([]))"
+      tags: ambient-light
     - role: brave
       when: "'brave' in (roles_enabled | default([]))"
       tags: brave

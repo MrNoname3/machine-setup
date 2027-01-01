@@ -6,8 +6,8 @@
 #   ./scripts/check-cpp.sh ROLE
 #
 # The role keeps its source in files/src, with a Makefile whose targets are
-# "test" and "generated" (the sources made by the build), and its tests in
-# tests/. scripts/check.sh runs this where there is a g++; an agent whose host
+# "test", "generated" (the sources made by the build) and "flags" (prints the
+# libraries' compiler flags), and its tests in tests/. scripts/check.sh runs this where there is a g++; an agent whose host
 # has none runs it in its own sandbox.
 set -euo pipefail
 if [[ $# -ne 1 ]]; then echo "usage: $0 ROLE" >&2; exit 2; fi
@@ -25,6 +25,7 @@ clang_tool() { echo .venv/lib/python3*/site-packages/"$1"; }
 echo "$1 clang-format: OK"
 
 make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" generated
+read -ra flags < <(make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" flags)
 make -s -C "${build}" -f "${PWD}/${role}/files/src/Makefile" test 2>"${build}/test.log" &
 tests=$!
 
@@ -34,7 +35,7 @@ mapfile -t includes < <(g++ -x c++ -E -v /dev/null 2>&1 >/dev/null |
 tidy=0
 printf '%s\0' "${sources[@]}" |
   xargs -0 -I{} -P "$(nproc)" "$(clang_tool clang_tidy/data/bin/clang-tidy)" --quiet \
-    --header-filter="${role}/" {} -- -std=c++23 "-I${role}/files/src" "-I${build}" "${includes[@]}" \
+    --header-filter="${role}/" {} -- -std=c++23 "-I${role}/files/src" "-I${build}" "${flags[@]}" "${includes[@]}" \
     >"${build}/tidy.log" 2>&1 || tidy=$?
 if [[ ${tidy} -ne 0 ]]; then
   cat "${build}/tidy.log" >&2

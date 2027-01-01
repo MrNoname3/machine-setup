@@ -1,0 +1,120 @@
+---
+# ambient-light role (Debian family): an LED strip behind the TV continues the
+# picture's edges on the wall. A small daemon, built here from files/src, reads
+# the screen from the display driver, under any desktop, and sends the colours
+# to a microcontroller on USB that drives the strip. It needs root, so a run
+# without it skips the role with a notice.
+#
+# What the daemon sees of the screen, as a picture (as root):
+#   /usr/local/sbin/ambient-light --screenshot /tmp/screen.ppm
+# Settings are tried out by stopping the service and running the command of its
+# ExecStart with others.
+
+- name: Check whether this run has root
+  ansible.builtin.command: id -u
+  register: ambient_light_uid
+  changed_when: false
+  check_mode: false
+
+- name: Note that the LED strip was skipped (no root)
+  ansible.builtin.debug:
+    msg: >-
+      The ambient-light role needs root, so it was skipped. Run it with:
+      ./scripts/apply.sh {{ inventory_hostname }} --tags ambient-light -K
+  when: ambient_light_uid.stdout != "0"
+
+- name: Set up the LED strip
+  when: ambient_light_uid.stdout == "0"
+  block:
+    - name: Install the compiler and the libraries
+      ansible.builtin.apt:
+        name:
+          - g++
+          - make
+          - pkg-config
+          - libdrm-dev
+          - libegl-dev
+          - libgles-dev
+        state: present
+        install_recommends: false
+
+    - name: Create the service's group
+      ansible.builtin.group:
+        name: ambient-light
+        system: true
+
+    - name: Create the service's user
+      ansible.builtin.user:
+        name: ambient-light
+        group: ambient-light
+        system: true
+        home: /nonexistent
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the source directory
+      ansible.builtin.file:
+        path: /usr/local/src/ambient-light
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the daemon's source
+      ansible.builtin.copy:
+        src: src/
+        dest: /usr/local/src/ambient-light/
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Build the daemon
+      ansible.builtin.command: make -C /usr/local/src/ambient-light ambient-light
+      register: ambient_light_build
+      changed_when: "'up to date' not in ambient_light_build.stdout"
+      when: not ansible_check_mode
+
+    - name: Install the daemon
+      ansible.builtin.copy:
+        src: /usr/local/src/ambient-light/ambient-light
+        dest: /usr/local/sbin/ambient-light
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart ambient-light
+      when: not ansible_check_mode
+
+    - name: Install the service
+      ansible.builtin.template:
+        src: ambient-light.service.j2
+        dest: /etc/systemd/system/ambient-light.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd for ambient-light
+        - Restart ambient-light
+
+    - name: Install the udev rule
+      ansible.builtin.template:
+        src: 70-ambient-light.rules.j2
+        dest: /etc/udev/rules.d/70-ambient-light.rules
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload the udev rules for the board
+
+    - name: Apply the changes now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Look for the board
+      ansible.builtin.stat:
+        path: /dev/ambient-light
+      register: ambient_light_board
+
+    - name: Check that the service runs with the board
+      ansible.builtin.systemd_service:
+        name: ambient-light.service
+        state: started
+      when: ambient_light_board.stat.exists

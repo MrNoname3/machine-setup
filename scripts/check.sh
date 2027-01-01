@@ -60,16 +60,19 @@ step "ai-re tests"
 python3 -I -m unittest discover -s roles/ai-stack/tests -p 'test_*.py'
 echo "OK"
 
-# A host without a compiler leaves this to CI, which installs one.
+# A host without a compiler and the libraries leaves this to CI, which installs
+# them.
 step "C++ checks"
-cpp_roles=(ir-remote)
-if ! command -v g++ >/dev/null && [[ -n "${CI:-}" ]]; then
-  sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++ make >/dev/null
+cpp_roles=(ir-remote ambient-light)
+cpp_ready() { command -v g++ >/dev/null && pkg-config --exists libdrm egl glesv2 2>/dev/null; }
+if ! cpp_ready && [[ -n "${CI:-}" ]]; then
+  sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends \
+    g++ make pkg-config libdrm-dev libegl-dev libgles-dev >/dev/null
 fi
-if command -v g++ >/dev/null; then
+if cpp_ready; then
   for role in "${cpp_roles[@]}"; do scripts/check-cpp.sh "${role}"; done
 else
-  echo "SKIPPED: no g++ here; run scripts/check-cpp.sh ROLE where there is one (${cpp_roles[*]})"
+  echo "SKIPPED: no g++ or libraries here; run scripts/check-cpp.sh ROLE where they are (${cpp_roles[*]})"
 fi
 
 gate_done

@@ -1,0 +1,23 @@
+---
+# LEDs on each edge of the screen, as seen by the viewer; the bottom has none.
+ambient_light_left: 0
+ambient_light_top: 0
+ambient_light_right: 0
+
+# The bottom corner the strip starts in, as seen by the viewer: left or right.
+ambient_light_start: left
+
+# Percent of the LEDs' full light, and of each channel in white: red, green,
+# blue. Lower the channel that tints a white picture on the wall.
+ambient_light_brightness: 100
+ambient_light_white: [100, 100, 100]
+
+# What the strip may draw, in mA. The board holds its own limit as well.
+ambient_light_max_current: 3000
+
+# Time constant of a change in ms: more is calmer, 0 follows at once.
+ambient_light_smoothing: 100
+
+# USB vendor:product ID of the board's serial port: an Arduino Uno R3. Every
+# port with this ID is taken for the board.
+ambient_light_usb_id: "2341:0043"

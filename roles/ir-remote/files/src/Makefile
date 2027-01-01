@@ -3,6 +3,7 @@
 #   make            the daemon
 #   make test       the tests, under the address and undefined-behaviour sanitizers
 #   make generated  the sources made by the build
+#   make flags      the libraries' compiler flags: none
 VPATH := $(dir $(lastword $(MAKEFILE_LIST)))
 CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
@@ -12,8 +13,11 @@ HEADERS := $(notdir $(wildcard $(VPATH)*.hpp))
 ir-remote: main.cpp $(LIBRARY) $(HEADERS) keyNames.inc
 	$(CXX) $(CXXFLAGS) -O2 -I. -o $@ $(filter %.cpp,$^)
 
-.PHONY: test generated
+.PHONY: test generated flags
 generated: keyNames.inc
+
+flags:
+	@echo
 
 test: ir-remote-test
 	./ir-remote-test $(VPATH)../maps

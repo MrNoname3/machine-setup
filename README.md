@@ -48,7 +48,7 @@ An NVIDIA card's driver follows the host's group in `inventory.ini`
 
 **Roles**, by concern:
 
-- desktop and apps: `base` (packages, Mint desktop defaults), `brave`, `flatpaks`, `appimages`, `brew`, `steam`, `lutris`, `heroic`, `vscode`, `git`, `synology-drive`, `printers`, `ir-remote` (an infrared remote as a keyboard), `kde`, `phosh`
+- desktop and apps: `base` (packages, Mint desktop defaults), `brave`, `flatpaks`, `appimages`, `brew`, `steam`, `lutris`, `heroic`, `vscode`, `git`, `synology-drive`, `printers`, `ir-remote` (an infrared remote as a keyboard), `ambient-light` (an LED strip behind the TV that follows the picture), `kde`, `phosh`
 - access and secrets: `ssh-access`, `firewall`, `keyring` (KeePassXC as the SSH agent), `luks-unlock` (dropbear in the initramfs), `wireguard`
 - disks and memory: `storage` (data disks), `system-disk`, `disk-health`, `zram`, `journal`
 - drivers and firmware: `graphics`, `patched-debs`, `iwlwifi-akm-patch`

@@ -1,0 +1,2 @@
+# The LED board's serial port gets a fixed name and starts the service.
+ACTION!="remove", SUBSYSTEM=="tty", ATTRS{idVendor}=="{{ ambient_light_usb_id.split(':')[0] }}", ATTRS{idProduct}=="{{ ambient_light_usb_id.split(':')[1] }}", SYMLINK+="ambient-light", GROUP="ambient-light", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ambient-light.service"

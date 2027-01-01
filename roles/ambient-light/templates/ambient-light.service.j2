@@ -1,0 +1,47 @@
+# Started by the udev rule when the LED board is plugged in, stopped with it.
+[Unit]
+Description=LED strip that follows the edges of the screen
+BindsTo=dev-ambient\x2dlight.device
+# The desktop takes the graphics card first.
+After=dev-ambient\x2dlight.device display-manager.service
+
+[Service]
+ExecStart=/usr/local/sbin/ambient-light \
+  --left={{ ambient_light_left }} --top={{ ambient_light_top }} --right={{ ambient_light_right }} --start={{ ambient_light_start }} \
+  --brightness={{ ambient_light_brightness }} --white={{ ambient_light_white | join(',') }} \
+  --max-current={{ ambient_light_max_current }} --smoothing={{ ambient_light_smoothing }} \
+  /dev/ambient-light
+# There is no home directory to keep compiled shaders in.
+Environment=MESA_SHADER_CACHE_DISABLE=true
+Restart=on-failure
+RestartSec=5
+User=ambient-light
+Group=ambient-light
+SupplementaryGroups=video render
+
+# The kernel shows the desktop's framebuffer to CAP_SYS_ADMIN alone. The
+# system call filter keeps out most of what else the capability allows.
+AmbientCapabilities=CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_SYS_ADMIN
+DevicePolicy=closed
+DeviceAllow=/dev/ambient-light rw
+DeviceAllow=char-drm rw
+IPAddressDeny=any
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
