@@ -45,12 +45,14 @@ base_python() {
   local uv="${TOOLS}/bootstrap/bin/uv"
   export UV_NO_CONFIG=1 UV_NO_CACHE=1 UV_PYTHON_PREFERENCE=only-managed \
     UV_PYTHON_INSTALL_DIR="${PWD}/${TOOLS}/interpreters" UV_PYTHON_BIN_DIR="${PWD}/${TOOLS}/bin"
-  "${TOOLS}/bootstrap/bin/python" -c '' 2>/dev/null || {
+  # The host and a sandboxed editor can have different OS Pythons, and a venv
+  # has its pip only under the version that made it.
+  "${TOOLS}/bootstrap/bin/python" -m pip --version >/dev/null 2>&1 || {
     rm -rf "${TOOLS}/bootstrap"
     "${PYTHON}" -m venv "${TOOLS}/bootstrap"
   }
   "${TOOLS}/bootstrap/bin/pip" install --quiet --disable-pip-version-check --no-cache-dir \
-    -r requirements-uv.txt >&2
+    -r requirements-uv.txt >&2 || return # set -e is off inside $(...)
   "${uv}" python install --quiet --no-bin "${PY_VERSION}" >&2
   "${uv}" python find "${PY_VERSION}"
 }
